@@ -76,7 +76,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 
 <canvas id="sky"></canvas>
 <div id="top"><div class="brand"><i></i>SYNAPSE</div></div>
-<div id="hint">touch near a light · farther out blends</div>
+<div id="hint">touch a light · around it, colour bends</div>
 
 <nav id="hud">
   <button class="ib" id="bKey"><span class="swatch" id="gKey"></span><small>colour</small></button>
@@ -100,7 +100,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 <div class="sheet" id="start">
   <div class="sheetIn">
     <div class="logo">SYNAPSE</div>
-    <p class="how">Seven neurons, each a different light. Touch anywhere near one to wake it. The farther from its heart you touch, the more colours blend in. Slide to drift between them.</p>
+    <p class="how">Seven neurons, each a different light. Touch anywhere near one to wake it. Its heart is pure; around it, like a clock, twelve directions bend the colour. Slide to drift between them.</p>
     <button class="pill" id="startBtn">Enter</button>
   </div>
 </div>
@@ -112,8 +112,8 @@ const $ = id => document.getElementById(id);
 const Harmony = (() => {
   const SCALES = { major:[0,2,4,5,7,9,11], minor:[0,2,3,5,7,8,10] };
   const QUAL = { '4,7':'maj', '3,7':'min', '3,6':'dim', '4,8':'aug' };
-  // blends along a pulled dendrite, nearest first (also keys 1–8)
-  const MODS = ['7','maj7','flip','sus4','sus2','add9','6','dimaug'];
+  // twelve bends around each neuron, clockwise from 12 o'clock (keys 1–9, 0, -, =)
+  const MODS = ['7','maj7','9','add9','69','6','sus2','sus4','7sus4','flip','flip7','dimaug'];
 
   function chord(key, mode, deg){
     const sc = SCALES[mode];
@@ -123,18 +123,23 @@ const Harmony = (() => {
   }
   function blend(c, m){
     if (m == null) return c;
-    let [, third, fifth] = c.intervals, add = null;
+    let [, third, fifth] = c.intervals; const add = [];
+    const flip = () => { if (fifth === 7) third = 7 - third; else { third = fifth === 6 ? 4 : 3; fifth = 7; } };
     switch (MODS[m]){
-      case 'flip': if (fifth === 7) third = 7 - third; else { third = fifth === 6 ? 4 : 3; fifth = 7; } break;
-      case 'sus2': third = 2; fifth = 7; break;
-      case 'sus4': third = 5; fifth = 7; break;
-      case '6':    add = 9;  break;
-      case '7':    add = 10; break;
-      case 'maj7': add = 11; break;
-      case 'add9': add = 14; break;
+      case '7':     add.push(10); break;
+      case 'maj7':  add.push(11); break;
+      case '9':     add.push(10, 14); break;
+      case 'add9':  add.push(14); break;
+      case '69':    add.push(9, 14); break;
+      case '6':     add.push(9); break;
+      case 'sus2':  third = 2; fifth = 7; break;
+      case 'sus4':  third = 5; fifth = 7; break;
+      case '7sus4': third = 5; fifth = 7; add.push(10); break;
+      case 'flip':  flip(); break;
+      case 'flip7': flip(); add.push(10); break;
       case 'dimaug': if (third === 4 && fifth === 7) fifth = 8; else { third = 3; fifth = 6; } break;
     }
-    return { ...c, intervals: [0, third, fifth].concat(add ? [add] : []).sort((a, b) => a - b) };
+    return { ...c, intervals: [0, third, fifth, ...add].sort((a, b) => a - b) };
   }
   // the pitch class a blend brings in (for colouring its bead)
   function blendPc(c, m){
@@ -338,7 +343,7 @@ const Scene = (() => {
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     cx = W / 2; cy = H * (W < H ? .465 : .45);
     S = Math.min(W, H) * .36;
-    R0 = Math.max(30, Math.min(46, Math.min(W, H) * .08)); SP = Math.max(11, Math.min(22, Math.min(W, H) * .034));
+    R0 = Math.max(26, Math.min(40, Math.min(W, H) * .07)); SP = Math.max(48, Math.min(80, Math.min(W, H) * .15));
     layout(); buildNebula();
   }
 
@@ -374,8 +379,9 @@ const Scene = (() => {
   }
   function beadAt(deg, x, y){
     const n = neurons[deg], d = Math.hypot(x - n.sx, y - n.sy);
-    if (d < R0) return null;
-    return Math.min(7, Math.floor((d - R0) / SP));
+    if (d < R0) return null;                                   // heart = plain
+    const ang = Math.atan2(x - n.sx, -(y - n.sy));             // 0 at 12 o'clock, clockwise
+    return ((Math.round(ang / (Math.PI / 6)) % 12) + 12) % 12;
   }
 
   function frame(now){
@@ -488,19 +494,25 @@ const Scene = (() => {
       blit(WHITE, n.sx, n.sy, (14 + 26 * a) * k, .55 + .5 * a);
       g.globalAlpha = .18 + .35 * Math.min(1, a); g.strokeStyle = `rgb(${n.rgbs})`; g.lineWidth = .8;
       g.beginPath(); g.arc(n.sx, n.sy, (19 + 5 * Math.sin(t * 2 + n.slot)) * k, 0, 6.283); g.stroke();
+      g.globalAlpha = .12 + .2 * Math.min(1, a);
+      for (let i = 0; i < 12; i++){ const q = i * Math.PI / 6; g.beginPath(); g.arc(n.sx + Math.sin(q) * R0 * k, n.sy - Math.cos(q) * R0 * k, 1.1, 0, 6.283); g.fillStyle = `rgb(${n.rgbs})`; g.fill(); }
+      g.globalAlpha = .18 + .35 * Math.min(1, a);
       if (tonic){ g.globalAlpha *= .6; g.beginPath(); g.arc(n.sx, n.sy, (29 + 4 * Math.sin(t * 1.4)) * k, 0, 6.283); g.stroke(); } // home neuron: double halo
     }
 
-    // touch fields: concentric halos around a touched neuron, one per blend; the touched band blazes
+    // touch fields: the touched neuron opens into a 12-slice clock, each slice the colour of its bend
     for (const h of touchFn()){
-      const n = neurons[h.deg], d = Math.hypot(h.px - n.sx, h.py - n.sy);
-      for (let i = 7; i >= 0; i--){
-        const r = R0 + (i + .5) * SP, on = i === h.bead, near = Math.max(0, 1 - Math.abs(d - r) / (SP * 4));
-        g.globalAlpha = on ? .9 : .04 + .4 * near;
-        g.strokeStyle = `rgb(${h.beads[i].join(',')})`; g.lineWidth = on ? 2.2 : 1;
-        g.beginPath(); g.arc(n.sx, n.sy, r, 0, 6.283); g.stroke();
-        if (on){ g.globalAlpha = .22; g.lineWidth = SP * .9; g.stroke(); }
+      const n = neurons[h.deg], rin = R0 * .85, rout = R0 + SP, step = Math.PI / 6;
+      for (let i = 0; i < 12; i++){
+        const on = i === h.bead, a0 = (i - .5) * step - Math.PI / 2 + .035, a1 = (i + .5) * step - Math.PI / 2 - .035;
+        const col = `rgb(${h.beads[i].join(',')})`;
+        g.beginPath(); g.arc(n.sx, n.sy, on ? rout + 10 : rout, a0, a1); g.arc(n.sx, n.sy, rin, a1, a0, true); g.closePath();
+        g.globalAlpha = on ? .5 : .1; g.fillStyle = col; g.fill();
+        g.globalAlpha = on ? .95 : .32; g.strokeStyle = col; g.lineWidth = on ? 1.6 : .7; g.stroke();
+        if (on){ const m = (a0 + a1) / 2; blit(glow(h.beads[i]), n.sx + Math.cos(m) * (rout + 2), n.sy + Math.sin(m) * (rout + 2), 60, .8); }
       }
+      g.globalAlpha = h.bead == null ? .7 : .2; g.strokeStyle = `rgb(${n.rgbs})`; g.lineWidth = 1.2;
+      g.beginPath(); g.arc(n.sx, n.sy, rin - 3, 0, 6.283); g.stroke();
       if (!h.key){
         const tip = h.bead != null ? h.beads[h.bead] : n.rgb;
         blit(glow(tip), h.px, h.py, 54, .7); blit(WHITE, h.px, h.py, 8, .8);
@@ -626,19 +638,19 @@ addEventListener('blur', () => [...held.keys()].forEach(release));
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 /* keyboard: A–J wake neurons, hold 1–8 to blend everything */
-const LETTERS = 'asdfghj', sheet = $('sheet');
+const LETTERS = 'asdfghj', BEND_KEYS = '1234567890-=', sheet = $('sheet');
 addEventListener('keydown', e => {
   if (e.key === 'Escape') return closeSheet();
   if (e.repeat || !Synth.ready || sheet.classList.contains('open')) return;
   const d = LETTERS.indexOf(e.key.toLowerCase());
   if (d >= 0){ const s = Scene.soma(d); start('k' + d, d, s.x, s.y, true); return; }
-  const m = +e.key - 1;
-  if (e.key.length === 1 && m >= 0 && m < 8){ state.keyMod = m; held.forEach(retune); held.forEach(h => Scene.nudge(h.deg)); }
+  const m = BEND_KEYS.indexOf(e.key);
+  if (m >= 0){ state.keyMod = m; held.forEach(retune); held.forEach(h => Scene.nudge(h.deg)); }
 });
 addEventListener('keyup', e => {
   const d = LETTERS.indexOf(e.key.toLowerCase());
   if (d >= 0) return release('k' + d);
-  if (+e.key - 1 === state.keyMod){ state.keyMod = null; held.forEach(retune); }
+  if (BEND_KEYS.indexOf(e.key) === state.keyMod && state.keyMod != null){ state.keyMod = null; held.forEach(retune); }
 });
 
 /* ===================== HUD glyphs ===================== */
