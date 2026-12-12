@@ -417,7 +417,7 @@ function midiHit(note, vel, t){
 function midiPanic(){ if (!Midi.out) return; mSend([0xB0 | Midi.ch, 123, 0]); mSend([0xB0 | Midi.ch, 120, 0]); mSend([0xB9, 123, 0]); }
 
 const Synth = (() => {
-  let ctx, bus, dry, kit, shaper, drumComp, noise, lpf, lpfNode, tap, current = 0;
+  let ctx, bus, dry, kit, shaper, drumComp, master, duck, noise, lpf, lpfNode, tap, current = 0;
   const filt = { x: 1, y: .12 };
   // mixer levels 0..1 (what the light pillars show)
   const mix = { synth: .8, drums: .8, reverb: .5, delay: .25, fb: .4, div: .75 };
@@ -425,7 +425,7 @@ const Synth = (() => {
   function applyMix(){
     if (!ctx) return;
     const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .04);
-    set(bus.gain, mix.synth * .62); set(dry.gain, mix.drums); set(send.gain, mix.reverb * .84);
+    set(bus.gain, mix.synth * 1.05); set(dry.gain, mix.drums * .62); set(send.gain, mix.reverb * .84);
     set(dlSend.gain, mix.delay * .8); set(dlFb.gain, mix.fb * .85);
     set(dl.delayTime, Math.min(1.9, 60 / bpmNow * mix.div));
   }
@@ -462,7 +462,8 @@ const Synth = (() => {
     // drums: their own bus and their own gentle compressor, so they neither pump the chords nor get squashed by them
     dry = ctx.createGain(); dry.gain.value = .8;
     drumComp = ctx.createDynamicsCompressor(); drumComp.threshold.value = -6; drumComp.ratio.value = 3; drumComp.attack.value = .004; drumComp.release.value = .12;
-    dry.connect(drumComp); drumComp.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = .9;
+    dry.connect(drumComp); drumComp.connect(master);
     kit = ctx.createGain(); kit.connect(dry);                                   // snare + hats (the kick stays dry)
     const hatSend = ctx.createGain(); hatSend.gain.value = .12; kit.connect(hatSend); hatSend.connect(hp);
     shaper = ctx.createWaveShaper(); const curve = new Float32Array(1024);       // soft saturation for the kick's punch
@@ -479,8 +480,15 @@ const Synth = (() => {
     bus.connect(dlSend); dlSend.connect(dl); dl.connect(dlTone); dlTone.connect(dlFb); dlFb.connect(dl);
     dlTone.connect(lpfIn()); dlTone.connect(send);
     applyMix();
-    comp.connect(ctx.destination);
-    tap = ctx.createMediaStreamDestination(); comp.connect(tap); drumComp.connect(tap);   // for recording
+    // synth bus gets its own low cut so chords and bass don't pile up under the kick
+    const synthLow = ctx.createBiquadFilter(); synthLow.type = 'highpass'; synthLow.frequency.value = 70; synthLow.Q.value = .6;
+    duck = ctx.createGain(); duck.gain.value = 1;                                     // kick gently ducks the synths
+    comp.connect(synthLow); synthLow.connect(duck); duck.connect(master);
+    const rumble = ctx.createBiquadFilter(); rumble.type = 'highpass'; rumble.frequency.value = 30; rumble.Q.value = .7;
+    const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 3500; air.gain.value = 2.5;
+    const limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -4; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = .001; limiter.release.value = .08;
+    master.connect(rumble); rumble.connect(air); air.connect(limiter); limiter.connect(ctx.destination);
+    tap = ctx.createMediaStreamDestination(); limiter.connect(tap);                 // the recorder hears exactly what you hear
     audioNow = () => ctx.currentTime; bpmNow = arp.bpm;
     const r = ctx.resume(); if (r && r.catch) r.catch(() => {});   // never block on resume (Safari can stall it during a full-screen change)
   }
@@ -493,10 +501,10 @@ const Synth = (() => {
 
   const VOICES = [
     (f, vel, t, amp) => { // soft pad
-      const lp = lowpass(); lp.frequency.setValueAtTime(700 + f * 2.2, t); lp.frequency.setTargetAtTime(420 + f * 1.1, t, .8);
+      const lp = lowpass(.8); lp.frequency.setValueAtTime(Math.min(14000, 2200 + f * 6), t); lp.frequency.setTargetAtTime(Math.min(9000, 1400 + f * 4), t, .9);
       const mix = ctx.createGain(); mix.gain.value = .13; mix.connect(lp); lp.connect(amp);
       amp.gain.linearRampToValueAtTime(vel, t + .1); amp.gain.setTargetAtTime(vel * .75, t + .1, .5);
-      return { oscs: [osc('sawtooth', f, -7, mix, t), osc('triangle', f, 7, mix, t), osc('sine', f / 2, 0, mix, t)], rel: .5 };
+      return { oscs: [osc('sawtooth', f, -7, mix, t), osc('triangle', f, 7, mix, t), osc('sine', f, 0, mix, t)], rel: .5 };
     },
     (f, vel, t, amp) => { // glass bell (FM)
       const car = ctx.createOscillator(); car.frequency.value = f;
@@ -646,9 +654,10 @@ const Synth = (() => {
     // body: a sine that drops fast from a punchy start to a deep tail
     const o = ctx.createOscillator(), a = ctx.createGain();
     o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(56, t + .06); o.frequency.exponentialRampToValueAtTime(47, t + .32);
-    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(acc * .95, t + .002);
-    a.gain.setValueAtTime(acc * .95, t + .035); a.gain.setTargetAtTime(0, t + .035, .14);
-    o.connect(a); a.connect(shaper); o.start(t); o.stop(t + 1);
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(acc * .55, t + .002);
+    a.gain.setValueAtTime(acc * .55, t + .03); a.gain.setTargetAtTime(0, t + .03, .085);
+    duck.gain.setTargetAtTime(.72, t, .004); duck.gain.setTargetAtTime(1, t + .05, .07);
+    o.connect(a); a.connect(shaper); o.start(t); o.stop(t + .7);
     // attack: a tiny tonal tick, low and short, instead of hiss
     const c = ctx.createOscillator(), ca = ctx.createGain();
     c.type = 'triangle'; c.frequency.setValueAtTime(1800, t); c.frequency.exponentialRampToValueAtTime(600, t + .006);
@@ -675,7 +684,8 @@ const Synth = (() => {
     const n = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), bp = ctx.createBiquadFilter(), a = ctx.createGain();
     n.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 7000; bp.type = 'bandpass'; bp.frequency.value = 10000; bp.Q.value = .8;
     a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.64 * hv, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
-    n.connect(hp); hp.connect(bp); bp.connect(a); a.connect(kit); n.start(t); n.stop(t + .09);
+    const hs = ctx.createBiquadFilter(); hs.type = 'lowpass'; hs.frequency.value = 13000;
+    n.connect(hp); hp.connect(bp); bp.connect(hs); hs.connect(a); a.connect(kit); n.start(t); n.stop(t + .09);
   }
   return { init, note, blip, kick, snare, hat, drumLv, stream: () => tap && tap.stream, decode: ab => ctx.decodeAudioData(ab), setFilter, filt, mix, setMix, syncTempo, COUNT,
     get now(){ return ctx ? ctx.currentTime : 0; },
@@ -1153,7 +1163,7 @@ function start(id, deg, px, py, key, bead = null){
   h.chord = chordOf(h);
   const v = voiceOf(h.chord);
   h.pitches = v.notes;
-  h.bass = Synth.note(v.bass, arpOn() ? .36 : .45);
+  h.bass = Synth.note(v.bass, arpOn() ? .26 : .3);
   if (!arpOn()) v.notes.forEach((n, i) => h.voices.set(n, Synth.note(n, .72, arp.mode === 1 ? Synth.now + .05 * (i + 1) : 0)));
   held.set(id, h);
   Scene.hold(deg, 1); Scene.fire(deg);
