@@ -36,6 +36,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 #bPlay.on{animation:drift 7s ease-in-out infinite,heart .9s ease-in-out infinite}
 @keyframes heart{0%,100%{box-shadow:inset 0 0 16px rgba(98,230,214,.45),0 0 26px rgba(98,230,214,.3)}50%{box-shadow:inset 0 0 22px rgba(98,230,214,.7),0 0 44px rgba(98,230,214,.55)}}
 #bClear{--tilt:-30deg}
+#bUndo{--tilt:40deg}
+.ib.dimmed{opacity:.35}
 #bClear svg .stroke{stroke:#ff9aa5}
 #bClear{display:none}
 body.weaving #bClear{display:flex}
@@ -243,6 +245,7 @@ body.weaving #bClear{display:flex}
   <button class="ib" id="bPlay" aria-label="Play"><small>play</small><svg viewBox="0 0 24 24" id="gPlay"></svg></button>
   <button class="ib" id="bSave" aria-label="Save as MIDI file"><small>save midi</small><svg viewBox="0 0 24 24"><path class="stroke" d="M12 4v10M7.5 9.5L12 14l4.5-4.5"/><path class="stroke" d="M5 15.5v3h14v-3"/><circle cx="12" cy="4" r="1.3" class="lit"/></svg></button>
   <button class="ib" id="bMidi" aria-label="MIDI out"><small>midi</small><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="stroke"/><circle cx="7.5" cy="11" r="1.2" class="lit"/><circle cx="9" cy="7.6" r="1.2" class="lit"/><circle cx="12" cy="6.4" r="1.2" class="lit"/><circle cx="15" cy="7.6" r="1.2" class="lit"/><circle cx="16.5" cy="11" r="1.2" class="lit"/><path class="stroke" d="M10.5 18h3"/></svg></button>
+  <button class="ib dimmed" id="bUndo" aria-label="Undo"><small>undo</small><svg viewBox="0 0 24 24"><path class="stroke" d="M19 15.5A7.5 7.5 0 1 1 15.8 5.6" opacity=".9"/><circle cx="15.8" cy="5.6" r="2" class="lit"/><circle cx="19" cy="15.5" r="1" class="lit" opacity=".5"/></svg></button>
   <button class="ib" id="bClear" aria-label="Untie all"><small>untie all</small><svg viewBox="0 0 24 24"><path class="stroke" d="M6 6l12 12M18 6L6 18"/></svg></button>
 </nav>
 
@@ -1059,7 +1062,22 @@ setInterval(() => {
   }
 }, 20);
 
+/* undo / redo for the string: a snapshot before every change */
+const undo = { back: [], fwd: [] };
+const snapSteps = () => prog.steps.map(s => ({ ...s }));
+function remember(){ undo.back.push(snapSteps()); if (undo.back.length > 80) undo.back.shift(); undo.fwd.length = 0; paintUndo(); }
+function travel(from, to){
+  if (!from.length) return;
+  to.push(snapSteps()); prog.steps = from.pop();
+  if (prog.edit != null) prog.edit = prog.edit < prog.steps.length ? prog.edit : null;
+  prog.idx = -1; if (!prog.steps.length && prog.playing) setPlaying(false);
+  save(); paintWeave(); paintUndo();
+}
+const undoStep = () => travel(undo.back, undo.fwd), redoStep = () => travel(undo.fwd, undo.back);
+function paintUndo(){ const b = $('bUndo'); if (b) b.classList.toggle('dimmed', !undo.back.length); }
+
 function enterEdit(i){
+  remember();
   prog.edit = i; if (prog.drag) prog.drag.editing = true;
   const st = prog.steps[i], sm = Scene.soma(st.deg);          // let you hear what it is now
   start('audition', st.deg, sm.x, sm.y, true, st.bead); held.get('audition').seq = true;
@@ -1093,7 +1111,7 @@ function release(id, silent){
   if (prog.edit != null && prog.steps[prog.edit]){            // trying things on a held knot: the last try stays
     Object.assign(prog.steps[prog.edit], { deg: h.deg, bead: h.bead }); prog.idx = -1; save(); return;
   }
-  if (prog.weaving){ const room = MAX_BARS - totalBars(); if (room >= .25){ prog.steps.push({ deg: h.deg, bead: h.bead, bars: Math.min(2, room) }); save(); paintWeave(); } }
+  if (prog.weaving){ const room = MAX_BARS - totalBars(); if (room >= .25){ remember(); prog.steps.push({ deg: h.deg, bead: h.bead, bars: Math.min(2, room) }); save(); paintWeave(); } }
 }
 
 /* rhythm engine: look-ahead scheduler on the audio clock */
@@ -1149,7 +1167,7 @@ cv.addEventListener('pointermove', e => {
   const dr = prog.drag;
   if (dr && dr.id === e.pointerId){
     const dx = e.clientX - dr.x0, dy = e.clientY - dr.y0;
-    if (!dr.moved){ if (Math.hypot(dx, dy) < 8 || dr.editing) return; dr.moved = true; clearTimeout(dr.timer); }
+    if (!dr.moved){ if (Math.hypot(dx, dy) < 8 || dr.editing) return; dr.moved = true; clearTimeout(dr.timer); remember(); }
     const along = dx * dr.tx + dy * dr.ty, across = Math.abs(dx * -dr.ty + dy * dr.tx);
     dr.x = e.clientX; dr.y = e.clientY; dr.untie = across > 80;
     const bars = Math.max(.25, Math.min(8, Math.round((dr.bars0 + along / 44) * 4) / 4));   // moves in quarters of a bar
@@ -1181,6 +1199,8 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 const LETTERS = 'asdfghj', BEND_KEYS = '1234567890-=', sheet = $('sheet');
 addEventListener('keydown', e => {
   if (e.key === 'Escape'){ closeChamber(); if (prog.edit != null) exitEdit(); confirmEl.classList.remove('open'); midiSheet.classList.remove('open'); return closeSheet(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); e.shiftKey ? redoStep() : undoStep(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y'){ e.preventDefault(); redoStep(); return; }
   if (e.key === ' ' && Synth.ready){ e.preventDefault(); setPlaying(!prog.playing); return; }
   if (e.repeat || !Synth.ready || document.querySelector('.sheet.open:not(#start)')) return;
   const d = LETTERS.indexOf(e.key.toLowerCase());
@@ -1378,7 +1398,8 @@ $('bSave').onclick = () => {
 const confirmEl = $('confirm');
 $('bClear').onclick = () => { if (prog.steps.length) confirmEl.classList.add('open'); };
 $('cCancel').onclick = () => confirmEl.classList.remove('open');
-$('cOk').onclick = () => { setPlaying(false); prog.steps = []; save(); paintWeave(); confirmEl.classList.remove('open'); };
+$('bUndo').onclick = e => { e.stopPropagation(); undoStep(); };
+$('cOk').onclick = () => { remember(); setPlaying(false); prog.steps = []; save(); paintWeave(); confirmEl.classList.remove('open'); };
 confirmEl.addEventListener('click', e => { if (e.target === confirmEl) confirmEl.classList.remove('open'); });
 
 /* MIDI sheet */
