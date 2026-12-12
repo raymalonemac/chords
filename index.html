@@ -197,6 +197,15 @@ body.weaving #bClear{display:flex}
 .drumMix{gap:34px}
 .drumMix .track{height:min(30vh,230px)}
 .drumMix .cell{--s:58px}
+#keyFlash{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:25;pointer-events:none;text-align:center;opacity:0;white-space:nowrap}
+#keyFlash b{display:inline-block;font-weight:200;font-size:clamp(70px,11vw,150px);letter-spacing:-.02em;line-height:1;color:var(--kc);text-shadow:0 0 40px var(--kc),0 0 90px var(--kc)}
+#keyFlash i{display:inline-block;margin-left:.3em;font:300 clamp(22px,2.6vw,36px)/1 var(--mono);font-style:normal;letter-spacing:.3em;color:var(--kc);text-shadow:0 0 18px var(--kc);vertical-align:.9em}
+#keyFlash.show{animation:keyflash 2.4s ease-out forwards}
+@keyframes keyflash{0%{opacity:0;transform:translate(-50%,-46%) scale(.94)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}55%{opacity:1}100%{opacity:0;transform:translate(-50%,-54%) scale(1.03)}}
+.beatTempo{display:flex;align-items:center;gap:22px;margin-top:-6px}
+.beatTempo .bigBeam{width:min(44vw,560px);height:50px}
+.beatTempo .bb::after{width:20px;height:20px;margin-top:-10px;right:-10px}
+.beatTempo .beats{top:calc(50% + 16px)}
 .beatWrap{display:flex;flex-direction:column;align-items:center;gap:38px}
 .beatGrid{display:grid;grid-template-columns:70px repeat(16,34px);gap:16px 9px;align-items:center;touch-action:none}
 .beatGrid .cell{--s:52px;justify-self:start}
@@ -304,6 +313,7 @@ body.weaving #bClear{display:flex}
 </nav>
 
 <div id="toast"></div>
+<div id="keyFlash"><b></b><i></i></div>
 <div class="sheet chamber" id="chamber">
   <button class="closeOrb" id="chClose" aria-label="Close"></button>
   <div class="chIn" id="chIn"></div>
@@ -1494,7 +1504,7 @@ const keyBtns = FIFTHS.map((k, i) => {
   const b = document.createElement('button'); b.className = 'k';
   const a = i / 12 * Math.PI * 2;
   b.style.left = (50 + Math.sin(a) * 39) + '%'; b.style.top = (50 - Math.cos(a) * 39) + '%';
-  b.onclick = () => { state.key = k; paintSheet(); paintAll(); save(); prog.idx = -1; setTimeout(closeSheet, 180); };
+  b.onclick = () => { state.key = k; paintSheet(); paintAll(); save(); prog.idx = -1; flashKey(); setTimeout(closeSheet, 180); };
   ring.appendChild(b); return { b, k };
 });
 function paintSheet(){
@@ -1504,7 +1514,17 @@ function paintSheet(){
   });
   [...$('moods').children].forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
 }
-$('moods').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.mode = b.dataset.mode; paintSheet(); paintAll(); save(); prog.idx = -1; });
+$('moods').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.mode = b.dataset.mode; paintSheet(); paintAll(); save(); prog.idx = -1; flashKey(); });
+
+/* show the key's name in its own colour for a moment, then let it fade */
+const KEY_NAMES = { major: ['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'], minor: ['C','C♯','D','E♭','E','F','F♯','G','G♯','A','B♭','B'] };
+function flashKey(){
+  const f = $('keyFlash'), rgb = rgbOfPc(state.key, state.mode === 'major' ? 'maj' : 'min');
+  f.style.setProperty('--kc', `rgb(${rgb.join(',')})`);
+  f.querySelector('b').textContent = KEY_NAMES[state.mode][state.key];
+  f.querySelector('i').textContent = state.mode === 'major' ? 'maj' : 'min';
+  f.classList.remove('show'); void f.offsetWidth; f.classList.add('show');
+}
 $('bKey').onclick = () => { paintSheet(); sheet.classList.add('open'); };
 function closeSheet(){ sheet.classList.remove('open'); }
 $('sheetClose').onclick = closeSheet;
@@ -1912,6 +1932,12 @@ CHAMBERS.beat = function(){
     requestAnimationFrame(paint);
   });
   room.append(dmix);
+  const tempo = el('beatTempo'), beam = el('bigBeam', '<div class="bb" id="btBeam"></div><div class="beats">' + '<i></i>'.repeat(17) + '</div>'), num = el('bbNum');
+  tempo.append(beam, num); chIn.append(tempo);
+  const paintTempo = () => { const f = (arp.bpm - BPM_MIN) / (BPM_MAX - BPM_MIN), b = $('btBeam'); if (!b) return; b.style.width = (6 + f * 94) + '%'; b.style.setProperty('--beat', (60 / arp.bpm) + 's'); num.textContent = arp.bpm; };
+  drag(beam, e => { const r = beam.getBoundingClientRect(); setBpm(BPM_MIN + ((e.clientX - r.left) / r.width - .06) / .94 * (BPM_MAX - BPM_MIN)); paintTempo(); });
+  beam.addEventListener('wheel', e => { e.preventDefault(); setBpm(arp.bpm - Math.sign(e.deltaY || -e.deltaX)); paintTempo(); save(); }, { passive: false });
+  chamberPaint = paintTempo; paintTempo();
   const g = cv.getContext('2d'), TAU = Math.PI * 2, SQ = .5;
   const ROWS = [
     { fr: .38, c: [255, 214, 160], s: 9,   name: 'kick'  },
@@ -1924,7 +1950,7 @@ CHAMBERS.beat = function(){
   let core = 0, lastNow = -1, stepAt = 0;
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
   function size(){
-    const w = Math.min(innerWidth * .68, 900), h = Math.min(innerHeight * .74, 640), d = Math.min(2, devicePixelRatio || 1);
+    const w = Math.min(innerWidth * .68, 900), h = Math.min(innerHeight * .62, 560), d = Math.min(2, devicePixelRatio || 1);
     cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv.style.width = w + 'px'; cv.style.height = h + 'px';
     g.setTransform(d, 0, 0, d, 0, 0); W = w; H = h; cx = w / 2; cy = h * .44; R = Math.min(w * .4, h * .4 / SQ);
   }
