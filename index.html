@@ -789,8 +789,8 @@ const Scene = (() => {
       const q = strPoint(u, turns, t); P(q[0], q[1], q[2]); blit(glow(pr.steps[pr.idx].rgb), _x, _y, 60 * _k, .6);
     }
   }
-  function knotAt(x, y){
-    let best = null, bd = 28;
+  function knotAt(x, y, reach = 28){
+    let best = null, bd = reach;
     knots.forEach(k => { const d = Math.hypot(x - k.x, y - k.y); if (d < bd){ bd = d; best = k; } });
     return best;
   }
@@ -1111,7 +1111,7 @@ function release(id, silent){
   if (prog.edit != null && prog.steps[prog.edit]){            // trying things on a held knot: the last try stays
     Object.assign(prog.steps[prog.edit], { deg: h.deg, bead: h.bead }); prog.idx = -1; save(); return;
   }
-  if (prog.weaving){ const room = MAX_BARS - totalBars(); if (room >= .25){ remember(); prog.steps.push({ deg: h.deg, bead: h.bead, bars: Math.min(2, room) }); save(); paintWeave(); } }
+  if (prog.weaving){ const room = MAX_BARS - totalBars(); if (room >= .25){ remember(); prog.steps.push({ deg: h.deg, bead: h.bead, bars: Math.min(1, room) }); save(); paintWeave(); } }
 }
 
 /* rhythm engine: look-ahead scheduler on the audio clock */
@@ -1200,6 +1200,26 @@ cv.addEventListener('pointermove', e => {
 }));
 addEventListener('blur', () => { [...held.keys()].forEach(release); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
+
+/* scroll over a knot: change just that chord's length, a quarter bar per notch (the string grows or shrinks) */
+let wheelAcc = 0, wheelKnot = null, wheelT = 0;
+cv.addEventListener('wheel', e => {
+  if (!prog.steps.length) return;
+  const now = performance.now(), going = wheelKnot != null && now - wheelT < 450 && wheelKnot < prog.steps.length;
+  const k = going ? { i: wheelKnot } : Scene.knotAt(e.clientX, e.clientY, 40);   // stay locked on the knot while it slides away
+  if (!k) return;
+  e.preventDefault();
+  if (!going){ remember(); wheelAcc = 0; }                                       // one undo step per gesture
+  wheelKnot = k.i; wheelT = now;
+  wheelAcc += -(e.deltaY || 0) * (e.deltaMode === 1 ? 30 : 1);
+  while (Math.abs(wheelAcc) >= 40){
+    const st = prog.steps[k.i], dir = Math.sign(wheelAcc); wheelAcc -= dir * 40;
+    const room = MAX_BARS - totalBars();
+    st.bars = Math.max(.25, Math.min(8, st.bars + (dir > 0 ? Math.min(.25, room) : -.25)));
+    Scene.nudge(st.deg); prog.idx = -1;
+  }
+  save();
+}, { passive: false });
 
 /* keyboard: A–J wake neurons, hold 1–8 to blend everything */
 const LETTERS = 'asdfghj', BEND_KEYS = '1234567890-=', sheet = $('sheet');
@@ -1333,7 +1353,7 @@ function paintWeave(){
   $('bPlay').style.opacity = $('bSave').style.opacity = prog.steps.length ? '' : '.35';
   const hint = $('hint');
   hint.textContent = prog.edit != null ? 'reshaping a knot · try lights and bends, the last one stays · tap the knot or esc when done'
-                  : prog.weaving ? 'touch lights to tie knots · slide a knot to move it · pull it away to untie · hold a knot to reshape it'
+                  : prog.weaving ? 'touch lights to tie knots · slide a knot to move it · scroll on a knot to stretch it · pull it away to untie · hold a knot to reshape it'
                   : prog.steps.length ? 'touch a light · around it, colour bends · hold a knot to reshape it'
                   : 'touch a light · around it, colour bends';
   hint.classList.toggle('weave', prog.weaving || prog.edit != null);
