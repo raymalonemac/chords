@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#020309">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Synapse</title>
+<style>
+:root{ --ink:#eef0ff; --dim:rgba(205,215,240,.5); --faint:rgba(205,215,240,.26); --moon:#f3efe2; --mono:ui-monospace,"SF Mono",Menlo,monospace; }
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#020309;color:var(--ink);
+  font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none;overscroll-behavior:none}
+canvas#lake{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+
+#mark{position:fixed;top:max(20px,env(safe-area-inset-top));left:max(24px,env(safe-area-inset-left));font:400 10px/1 var(--mono);letter-spacing:.6em;color:var(--faint);pointer-events:none}
+#hint{position:fixed;left:0;right:0;bottom:max(22px,env(safe-area-inset-bottom));text-align:center;font:400 10px/1.4 var(--mono);letter-spacing:.3em;color:var(--faint);pointer-events:none;transition:opacity 1.6s}
+#hint.gone{opacity:0}
+
+/* arrival */
+#start{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;
+  background:radial-gradient(ellipse at 50% 60%,rgba(2,3,9,.35),rgba(2,3,9,.85) 70%);transition:opacity 1.6s}
+#start.gone{opacity:0;pointer-events:none}
+.title{font-weight:200;font-size:clamp(34px,6vw,64px);letter-spacing:.4em;margin-right:-.4em;color:#f4f1e8;text-shadow:0 0 40px rgba(240,235,210,.35)}
+.line{font:400 10.5px/1.8 var(--mono);letter-spacing:.32em;color:var(--dim);text-align:center;max-width:520px}
+#startBtn{width:74px;height:74px;border-radius:50%;position:relative;
+  background:radial-gradient(circle at 40% 36%,#fffdf4,#efe6c8 30%,rgba(220,205,160,.25) 62%,transparent 66%);
+  box-shadow:0 0 40px rgba(240,230,190,.45),0 0 120px rgba(200,190,150,.2);animation:moonbreath 4s ease-in-out infinite}
+#startBtn::after{content:"";position:absolute;inset:-18px;border-radius:50%;border:1px solid rgba(240,230,190,.2);animation:ripple 3s ease-out infinite}
+@keyframes moonbreath{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@keyframes ripple{from{transform:scale(.7);opacity:.9}to{transform:scale(1.8);opacity:0}}
+</style>
+</head>
+<body>
+<canvas id="lake"></canvas>
+<div id="mark">SYNAPSE</div>
+<div id="hint">touch near a lantern · around it, the petals bend the colour</div>
+
+<div id="start">
+  <div class="title">SYNAPSE</div>
+  <div class="line">a night lake of seven lanterns</div>
+  <button id="startBtn" aria-label="Enter"></button>
+</div>
+<script>
+/* Enter: separate and first, so nothing else can block it */
+(function () {
+  var btn = document.getElementById('startBtn'), ov = document.getElementById('start');
+  function enter() {
+    if (window.__entered) return; window.__entered = true;
+    var d = document.documentElement, fs = d.requestFullscreen || d.webkitRequestFullscreen;
+    try { if (fs && !(document.fullscreenElement || document.webkitFullscreenElement)) { var r = fs.call(d); if (r && r.catch) r.catch(function () {}); } } catch (e) {}
+    ov.classList.add('gone');
+    try { if (window.__startAudio) window.__startAudio(); } catch (e) {}
+  }
+  btn.addEventListener('click', enter);
+  document.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !window.__entered) { e.preventDefault(); enter(); } });
+})();
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const arp = { mode: 0, bpm: 108, next: 0, step: 0 };
+/* ===================== HARMONY (pure; never shown as text) ===================== */
+const Harmony = (() => {
+  const SCALES = { major:[0,2,4,5,7,9,11], minor:[0,2,3,5,7,8,10] };
+  const QUAL = { '4,7':'maj', '3,7':'min', '3,6':'dim', '4,8':'aug' };
+  // twelve bends around each neuron, clockwise from 12 o'clock (keys 1–9, 0, -, =)
+  const MODS = ['7','maj7','9','add9','69','6','sus2','sus4','7sus4','flip','flip7','dimaug'];
+
+  function chord(key, mode, deg){
+    const sc = SCALES[mode];
+    const off = [0,2,4].map(k => { const i = deg + k; return sc[i % 7] + 12 * Math.floor(i / 7); });
+    const intervals = off.map(o => o - off[0]);
+    return { deg, rootPc: (key + sc[deg]) % 12, intervals, quality: QUAL[intervals.slice(1).join(',')] };
+  }
+  function blend(c, m){
+    if (m == null) return c;
+    let [, third, fifth] = c.intervals; const add = [];
+    const flip = () => { if (fifth === 7) third = 7 - third; else { third = fifth === 6 ? 4 : 3; fifth = 7; } };
+    switch (MODS[m]){
+      case '7':     add.push(10); break;
+      case 'maj7':  add.push(11); break;
+      case '9':     add.push(10, 14); break;
+      case 'add9':  add.push(14); break;
+      case '69':    add.push(9, 14); break;
+      case '6':     add.push(9); break;
+      case 'sus2':  third = 2; fifth = 7; break;
+      case 'sus4':  third = 5; fifth = 7; break;
+      case '7sus4': third = 5; fifth = 7; add.push(10); break;
+      case 'flip':  flip(); break;
+      case 'flip7': flip(); add.push(10); break;
+      case 'dimaug': if (third === 4 && fifth === 7) fifth = 8; else { third = 3; fifth = 6; } break;
+    }
+    return { ...c, intervals: [0, third, fifth, ...add].sort((a, b) => a - b) };
+  }
+  // the pitch class a blend brings in (for colouring its bead)
+  function blendPc(c, m){
+    const b = blend(c, m), extra = b.intervals.find(i => !c.intervals.includes(i));
+    return (c.rootPc + (extra ?? b.intervals[1])) % 12;
+  }
+  function voice(c, oct, inv){
+    const root = 48 + c.rootPc + 12 * oct;
+    const notes = c.intervals.map(i => root + i);
+    for (let k = 0; k < inv; k++){ notes.sort((a, b) => a - b); notes[0] += 12; }
+    notes.sort((a, b) => a - b);
+    return { bass: 36 + c.rootPc + 12 * oct, notes };
+  }
+  return { MODS, chord, blend, blendPc, voice };
+})();
+
+/* colour language: fifth-related pitches sit next to each other on the hue wheel */
+const hueOf = pc => (((pc * 7) % 12) * 30 + 165) % 360;
+function hsl(h, s, l){
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [f(0), f(8), f(4)].map(x => Math.round(x * 255));
+}
+const LOOK = { maj:[90,70], min:[72,60], dim:[40,58], aug:[96,78] };
+const rgbOfPc = (pc, q = 'maj') => hsl(hueOf(pc), LOOK[q][0], LOOK[q][1]);
+
+/* ===================== SYNTH ===================== */
+/* ===================== MIDI OUT ===================== */
+const Midi = { access: null, out: null, outId: null, ch: 0, drums: true, inside: true, clock: false, supported: !!navigator.requestMIDIAccess };
+let audioNow = () => 0;
+const mts = t => performance.now() + Math.max(0, t - audioNow()) * 1000;
+function mSend(bytes, t){ if (!Midi.out) return; try { Midi.out.send(bytes, t != null ? mts(t) : undefined); } catch (_) {} }
+function midiHit(note, vel, t){
+  if (!Midi.drums) return;
+  mSend([0x99, note, Math.round(30 + vel * 97)], t); mSend([0x89, note, 0], t + .08);
+}
+function midiPanic(){ if (!Midi.out) return; mSend([0xB0 | Midi.ch, 123, 0]); mSend([0xB0 | Midi.ch, 120, 0]); mSend([0xB9, 123, 0]); }
+
+const Synth = (() => {
+  let ctx, bus, dry, noise, lpf, lpfNode, current = 0;
+  const filt = { x: 1, y: .12 };
+  // mixer levels 0..1 (what the light pillars show)
+  const mix = { synth: .8, drums: .8, reverb: .5, delay: .25, fb: .4, div: .75 };
+  let send, dlSend, dl, dlFb, bpmNow = 108;
+  function applyMix(){
+    if (!ctx) return;
+    const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .04);
+    set(bus.gain, mix.synth * .62); set(dry.gain, mix.drums); set(send.gain, mix.reverb * .84);
+    set(dlSend.gain, mix.delay * .8); set(dlFb.gain, mix.fb * .85);
+    set(dl.delayTime, Math.min(1.9, 60 / bpmNow * mix.div));
+  }
+  function setMix(k, v){ mix[k] = k === 'div' ? v : Math.max(0, Math.min(1, v)); applyMix(); }
+  function syncTempo(bpm){ bpmNow = bpm; applyMix(); }
+  const cutoffHz = x => 70 * Math.pow(18000 / 70, x);          // exponential sweep, 70 Hz .. 18 kHz
+  const resQ = y => .7 + y * y * 19;                            // .7 .. ~20
+  // the filter is created after the buses, so they connect through a junction node made first
+  const lpfIn = () => { if (!lpfNode){ lpfNode = ctx.createGain(); } return lpfNode; };
+  function setFilter(x, y){
+    filt.x = Math.max(0, Math.min(1, x)); filt.y = Math.max(0, Math.min(1, y));
+    if (!lpf) return;
+    const t = ctx.currentTime;
+    lpf.frequency.setTargetAtTime(cutoffHz(filt.x), t, .03);
+    lpf.Q.setTargetAtTime(resQ(filt.y), t, .03);
+  }
+  const COUNT = 4;
+
+  function impulse(sec, decay){
+    const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++){ const d = b.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
+    return b;
+  }
+  async function init(){
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} // iOS: play with silent switch on
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
+    bus = ctx.createGain(); bus.gain.value = .5;
+    send = ctx.createGain(); send.gain.value = .42;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
+    const verb = ctx.createConvolver(); verb.buffer = impulse(3.4, 2.8);
+    bus.connect(lpfIn()); bus.connect(send); send.connect(hp); hp.connect(verb); verb.connect(lpfIn());
+    dry = ctx.createGain(); dry.gain.value = .8; dry.connect(lpfIn());
+    const hatSend = ctx.createGain(); hatSend.gain.value = .12; dry.connect(hatSend); hatSend.connect(hp);
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass';
+    lpf.frequency.value = cutoffHz(filt.x); lpf.Q.value = resQ(filt.y);
+    const trim = ctx.createGain(); trim.gain.value = 1;
+    lpfIn().connect(lpf); lpf.connect(trim); trim.connect(comp);
+    // echo: tempo-synced feedback delay, darkened a little on every repeat
+    dlSend = ctx.createGain(); dl = ctx.createDelay(2); dlFb = ctx.createGain();
+    const dlTone = ctx.createBiquadFilter(); dlTone.type = 'lowpass'; dlTone.frequency.value = 3800;
+    bus.connect(dlSend); dlSend.connect(dl); dl.connect(dlTone); dlTone.connect(dlFb); dlFb.connect(dl);
+    dlTone.connect(lpfIn()); dlTone.connect(send);
+    applyMix();
+    comp.connect(ctx.destination);
+    audioNow = () => ctx.currentTime; bpmNow = arp.bpm;
+    const r = ctx.resume(); if (r && r.catch) r.catch(() => {});   // never block on resume (Safari can stall it during a full-screen change)
+  }
+  const osc = (type, f, det, dest, t) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(dest); o.start(t); return o; };
+  const lowpass = (q = .6) => { const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.Q.value = q; return l; };
+
+  const VOICES = [
+    (f, vel, t, amp) => { // soft pad
+      const lp = lowpass(); lp.frequency.setValueAtTime(700 + f * 2.2, t); lp.frequency.setTargetAtTime(420 + f * 1.1, t, .8);
+      const mix = ctx.createGain(); mix.gain.value = .13; mix.connect(lp); lp.connect(amp);
+      amp.gain.linearRampToValueAtTime(vel, t + .1); amp.gain.setTargetAtTime(vel * .75, t + .1, .5);
+      return { oscs: [osc('sawtooth', f, -7, mix, t), osc('triangle', f, 7, mix, t), osc('sine', f / 2, 0, mix, t)], rel: .5 };
+    },
+    (f, vel, t, amp) => { // glass bell (FM)
+      const car = ctx.createOscillator(); car.frequency.value = f;
+      const mod = ctx.createOscillator(); mod.frequency.value = f * 2;
+      const idx = ctx.createGain(); idx.gain.setValueAtTime(f * 2.4, t); idx.gain.setTargetAtTime(f * .35, t, .35);
+      mod.connect(idx); idx.connect(car.frequency);
+      const mix = ctx.createGain(); mix.gain.value = .16; car.connect(mix); mix.connect(amp);
+      car.start(t); mod.start(t);
+      amp.gain.linearRampToValueAtTime(vel, t + .006); amp.gain.setTargetAtTime(vel * .3, t + .006, .7);
+      return { oscs: [car, mod], rel: .7 };
+    },
+    (f, vel, t, amp) => { // pluck
+      const lp = lowpass(2); lp.frequency.setValueAtTime(Math.min(12000, 500 + f * 7), t); lp.frequency.setTargetAtTime(240 + f, t, .12);
+      const mix = ctx.createGain(); mix.gain.value = .12; mix.connect(lp); lp.connect(amp);
+      amp.gain.linearRampToValueAtTime(vel, t + .004); amp.gain.setTargetAtTime(vel * .12, t + .004, .28);
+      return { oscs: [osc('sawtooth', f, 0, mix, t), osc('square', f, 5, mix, t)], rel: .28 };
+    },
+    (f, vel, t, amp) => { // bright saw stack
+      const lp = lowpass(.9); lp.frequency.setValueAtTime(3400, t);
+      const mix = ctx.createGain(); mix.gain.value = .075; mix.connect(lp); lp.connect(amp);
+      amp.gain.linearRampToValueAtTime(vel, t + .02); amp.gain.setTargetAtTime(vel * .8, t + .02, .4);
+      return { oscs: [-13, -4, 4, 13].map(d => osc('sawtooth', f, d, mix, t)), rel: .35 };
+    },
+  ];
+
+  function note(midi, vel, when){
+    const t = Math.max(ctx.currentTime, when || 0), f = 440 * 2 ** ((midi - 69) / 12);
+    const ch = Midi.ch;
+    mSend([0x90 | ch, midi, Math.max(1, Math.min(127, Math.round(vel * 150)))], t);
+    const inside = Midi.inside || !Midi.out;
+    let amp = null, v = null;
+    if (inside){ amp = ctx.createGain(); amp.gain.setValueAtTime(0, t); amp.connect(bus); v = VOICES[current](f, vel, t, amp); }
+    return { stop(at){
+      const n = Math.max(ctx.currentTime, at || 0);
+      mSend([0x80 | ch, midi, 0], n);
+      if (!v) return;
+      if (n > ctx.currentTime + .005){ amp.gain.cancelScheduledValues(n); }
+      else if (amp.gain.cancelAndHoldAtTime) amp.gain.cancelAndHoldAtTime(n);
+      else { amp.gain.cancelScheduledValues(n); amp.gain.setValueAtTime(amp.gain.value, n); }
+      amp.gain.setTargetAtTime(0, n, v.rel);
+      v.oscs.forEach(o => o.stop(n + v.rel * 7));
+    }};
+  }
+  const blip = (midi, vel, when, dur) => note(midi, vel, when).stop(when + dur);
+  function kick(t, acc = 1){
+    midiHit(36, acc, t);
+    if (!Midi.inside && Midi.out) return;
+    const o = ctx.createOscillator(), a = ctx.createGain();
+    o.frequency.setValueAtTime(155, t); o.frequency.exponentialRampToValueAtTime(42, t + .13);
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(acc, t + .003); a.gain.exponentialRampToValueAtTime(.001, t + .42);
+    o.connect(a); a.connect(dry); o.start(t); o.stop(t + .45);
+    const c = ctx.createBufferSource(), cf = ctx.createBiquadFilter(), ca = ctx.createGain();   // soft click
+    c.buffer = noise; cf.type = 'highpass'; cf.frequency.value = 2500;
+    ca.gain.setValueAtTime(.25, t); ca.gain.exponentialRampToValueAtTime(.001, t + .012);
+    c.connect(cf); cf.connect(ca); ca.connect(dry); c.start(t); c.stop(t + .02);
+  }
+  function snare(t, v = 1){
+    midiHit(38, v, t);
+    if (!Midi.inside && Midi.out) return;
+    const n = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), a = ctx.createGain();
+    n.buffer = noise; bp.type = 'bandpass'; bp.frequency.value = 1900; bp.Q.value = .7;
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.55 * v, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .19);
+    n.connect(bp); bp.connect(a); a.connect(dry); n.start(t); n.stop(t + .22);
+    const o = ctx.createOscillator(), oa = ctx.createGain();           // body
+    o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(150, t + .08);
+    oa.gain.setValueAtTime(.45 * v, t); oa.gain.exponentialRampToValueAtTime(.001, t + .11);
+    o.connect(oa); oa.connect(dry); o.start(t); o.stop(t + .13);
+  }
+  function hat(t){
+    midiHit(42, .95, t);
+    if (!Midi.inside && Midi.out) return;
+    const n = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), bp = ctx.createBiquadFilter(), a = ctx.createGain();
+    n.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 7000; bp.type = 'bandpass'; bp.frequency.value = 10000; bp.Q.value = .8;
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.64, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
+    n.connect(hp); hp.connect(bp); bp.connect(a); a.connect(dry); n.start(t); n.stop(t + .09);
+  }
+  return { init, note, blip, kick, snare, hat, setFilter, filt, mix, setMix, syncTempo, COUNT,
+    get now(){ return ctx ? ctx.currentTime : 0; },
+    get ready(){ return !!ctx; },
+    get voice(){ return current; }, set voice(i){ current = i; } };
+})();
+
+
+/* ===================== LAKE (canvas, hand-rolled perspective) ===================== */
+const Lake = (() => {
+  const cv = $('lake'), g = cv.getContext('2d');
+  const ORDER = [0,4,1,5,2,6,3];            // fifths round the ring; home sits nearest you
+  const ZC = 7, RX = 3.3, RZ = 2.3;          // ring of lanterns on the water (world units)
+  let W, H, DPR, hy, f, H0, cx, bg, last = 0, camX = 0, mouseX = .5, mouseY = .5;
+  let _x = 0, _y = 0, _k = 1;
+  const lanterns = [], ripples = [], flies = [], dashes = [], mists = [], glowCache = new Map();
+  let tint = [240, 236, 220], tintA = 0, touchFn = () => [];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  function P(x, y, z){ _k = f / z; _x = cx + (x - camX) * _k; _y = hy + (H0 - y) * _k; }
+  function unproject(sx, sy){ const z = H0 * f / Math.max(1, sy - hy); return { x: (sx - cx) / (f / z) + camX, z }; }
+
+  function glow(rgb, soft){
+    const key = rgb.join(',') + (soft ? 's' : ''); if (glowCache.has(key)) return glowCache.get(key);
+    const [r, gg, b] = rgb, c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    if (soft){ gr.addColorStop(0, `rgba(${r},${gg},${b},.5)`); gr.addColorStop(.5, `rgba(${r},${gg},${b},.16)`); }
+    else { gr.addColorStop(0, `rgba(${r},${gg},${b},1)`); gr.addColorStop(.12, `rgba(${r},${gg},${b},.55)`); gr.addColorStop(.38, `rgba(${r},${gg},${b},.13)`); }
+    gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+    x.fillStyle = gr; x.fillRect(0, 0, 128, 128); glowCache.set(key, c); return c;
+  }
+  const WHITE = glow([255, 255, 255]), WARM = glow([255, 214, 150]), MIST = glow([150, 170, 220], true);
+  function blit(img, x, y, w, h, a){ if (a <= .004 || w < .5) return; g.globalAlpha = Math.min(1, a); g.drawImage(img, x - w / 2, y - h / 2, w, h); }
+
+  /* ---------- static sky + water, redrawn only on resize ---------- */
+  function buildBackground(){
+    bg = document.createElement('canvas'); bg.width = Math.round(W * DPR); bg.height = Math.round(H * DPR);
+    const x = bg.getContext('2d'); x.scale(DPR, DPR);
+    let gr = x.createLinearGradient(0, 0, 0, hy);
+    gr.addColorStop(0, '#020309'); gr.addColorStop(.65, '#070b1d'); gr.addColorStop(1, '#111a36');
+    x.fillStyle = gr; x.fillRect(0, 0, W, hy);
+    gr = x.createRadialGradient(W * .74, hy, 0, W * .74, hy, W * .45);   // glow of the low moon on the sky
+    gr.addColorStop(0, 'rgba(120,120,150,.22)'); gr.addColorStop(1, 'rgba(120,120,150,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, W, hy);
+    for (let i = 0; i < 520; i++){                                          // fixed star field
+      const sx = Math.random() * W, sy = Math.pow(Math.random(), 1.6) * (hy - 6);
+      x.globalAlpha = rnd(.08, .55) * (1 - sy / hy * .6); x.fillStyle = Math.random() < .15 ? '#ffe9c8' : '#dfe6ff';
+      const s = Math.random() < .06 ? 1.6 : .9; x.fillRect(sx, sy, s, s);
+    }
+    x.globalAlpha = 1;
+    gr = x.createLinearGradient(0, hy, 0, H);                               // the water
+    gr.addColorStop(0, '#0c1228'); gr.addColorStop(.18, '#070b1a'); gr.addColorStop(1, '#010206');
+    x.fillStyle = gr; x.fillRect(0, hy, W, H - hy);
+    // far shore: a low dark band of hills right on the horizon
+    x.fillStyle = '#04060f'; x.beginPath(); x.moveTo(0, hy);
+    for (let i = 0; i <= 60; i++){ const px = i / 60 * W; x.lineTo(px, hy - 4 - 10 * Math.pow(Math.sin(i * .37) * .5 + .5, 2) - 6 * Math.sin(i * 1.3) * Math.sin(i * .21)); }
+    x.lineTo(W, hy); x.closePath(); x.fill();
+    gr = x.createLinearGradient(0, hy - 2, 0, hy + 24); gr.addColorStop(0, 'rgba(160,170,210,.18)'); gr.addColorStop(1, 'rgba(160,170,210,0)');
+    x.fillStyle = gr; x.fillRect(0, hy - 2, W, 26);                         // haze line on the horizon
+  }
+
+  function build(){
+    ORDER.forEach((deg, slot) => lanterns[deg] = { deg, slot, x: 0, z: 0, rgb: [220, 220, 255], beads: [], glow: WHITE,
+      quality: 'maj', open: .12, held: 0, bead: null, flash: 0, sway: rnd(0, 6.3), sx: 0, sy: 0, k: 1 });
+    for (let i = 0; i < 46; i++) flies.push({ x: rnd(-7, 7), y: rnd(.15, 1.3), z: rnd(3.6, 15), ph: rnd(0, 6.3), sp: rnd(.2, .6), bl: rnd(.6, 2) });
+    for (let i = 0; i < 260; i++) dashes.push({ x: rnd(-14, 14), z: 3 + Math.pow(Math.random(), 1.7) * 40, len: rnd(.2, 1.1), a: rnd(.03, .12), v: rnd(.02, .1) });
+    for (let i = 0; i < 7; i++) mists.push({ x: rnd(-10, 10), z: rnd(6, 26), y: rnd(.1, .7), s: rnd(5, 11), v: rnd(.05, .18) * (Math.random() < .5 ? -1 : 1), a: rnd(.035, .08) });
+  }
+
+  function layout(){
+    lanterns.forEach(L => { const a = L.slot * Math.PI * 2 / 7; L.x = Math.sin(a) * RX; L.z = ZC - Math.cos(a) * RZ; });
+  }
+  function resize(){
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cx = W / 2; hy = H * .27;
+    f = .36 * W * ZC / RX;
+    H0 = (H * .79 - hy) * (ZC - RZ) / f;
+    layout(); buildBackground();
+  }
+
+  /* ---------- events from the app ---------- */
+  function ripple(x, z, rgb, amp = 1){ ripples.push({ x, z, t0: last, rgb, amp }); if (ripples.length > 60) ripples.shift(); }
+  function wake(deg){ const L = lanterns[deg]; L.flash = 1; ripple(L.x, L.z, L.rgb, 1); }
+  function nudge(deg, rgb){ const L = lanterns[deg]; L.flash = Math.max(L.flash, .5); ripple(L.x, L.z, rgb || L.rgb, .55); }
+  function touchWater(sx, sy){ if (sy <= hy + 4) return; const p = unproject(sx, sy); ripple(p.x, p.z, [210, 220, 255], .45); }
+  function hit(sx, sy){ let best = null, bd = 1e9; lanterns.forEach(L => { const d = Math.hypot(sx - L.sx, sy - L.sy); if (d < bd){ bd = d; best = L.deg; } }); return best; }
+  // which petal: undo the water's foreshortening, then read the clock (12 = far side, clockwise)
+  function petalAt(deg, sx, sy){
+    const L = lanterns[deg], dx = (sx - L.sx) / L.k, dz = -(sy - L.sy) / (L.k * H0 / L.z);
+    if (Math.hypot(dx, dz) < .2 || Math.hypot(sx - L.sx, sy - L.sy) < 20) return null;
+    return ((Math.round(Math.atan2(dx, dz) / (Math.PI / 6)) % 12) + 12) % 12;
+  }
+
+  /* ---------- drawing ---------- */
+  function petalPath(L, i, open, lift, extra){
+    const a = i * Math.PI / 6, sa = Math.sin(a), ca = Math.cos(a), px = Math.cos(a), pz = -Math.sin(a);
+    const R = (.2 + .3 * open) * extra, w = (.075 + .055 * open) * extra;
+    const tip = [L.x + sa * R, lift + .05 + .07 * open, L.z + ca * R];   // open petals still cup upward a little
+    const base = [L.x + sa * .04, .03, L.z + ca * .04];
+    const m = .55;
+    const lx = L.x + sa * R * m + px * w, lz = L.z + ca * R * m + pz * w, rx = L.x + sa * R * m - px * w, rz = L.z + ca * R * m - pz * w, my = lift * .55 + .05;
+    P(base[0], base[1], base[2]); const b0 = _x, b1 = _y;
+    P(tip[0], tip[1], tip[2]); const t0 = _x, t1 = _y;
+    P(lx, my, lz); const l0 = _x, l1 = _y; P(rx, my, rz); const r0 = _x, r1 = _y;
+    g.beginPath(); g.moveTo(b0, b1); g.quadraticCurveTo(l0, l1, t0, t1); g.quadraticCurveTo(r0, r1, b0, b1); g.closePath();
+    return [t0, t1, ca];
+  }
+
+  function frame(now){
+    const t = now / 1000, dt = Math.min(.05, Math.max(.001, t - last)); last = t;
+    camX += (((mouseX - .5) * 1.1) - camX) * Math.min(1, dt * 1.5);
+
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    g.drawImage(bg, 0, 0, W, H);
+    g.globalCompositeOperation = 'lighter';
+
+    // moon, tinted a little by whatever is sounding
+    const touches = [...touchFn()];
+    const tgt = touches.length ? lanterns[touches[touches.length - 1].deg].rgb : [240, 236, 220];
+    tint = tint.map((c, i) => c + (tgt[i] - c) * Math.min(1, dt * 1.2));
+    const mx = W * .74 - camX * 8, my = hy - H * .075, mr = H * .034;
+    blit(glow(tint.map(c => Math.round(c))), mx, my, mr * 14, mr * 14, .3);
+    blit(WHITE, mx, my, mr * 4, mr * 4, .5);
+    g.globalCompositeOperation = 'source-over';
+    let gr = g.createRadialGradient(mx - mr * .3, my - mr * .3, mr * .1, mx, my, mr);
+    gr.addColorStop(0, '#fffdf4'); gr.addColorStop(.7, '#e9e2cc'); gr.addColorStop(1, '#c9c1a8');
+    g.globalAlpha = 1; g.fillStyle = gr; g.beginPath(); g.arc(mx, my, mr, 0, 6.283); g.fill();
+    g.globalCompositeOperation = 'lighter';
+
+    // moon path on the water: broken streaks that shiver
+    for (let i = 0; i < 80; i++){
+      const u = i / 80, y = hy + 3 + Math.pow(u, 1.5) * (H - hy), d = (y - hy);
+      const wv = Math.sin(t * 1.6 + i * 1.37) * .5 + .5, w = (5 + d * .11) * (.15 + .95 * wv * wv);
+      const x = mx + Math.sin(t * .8 + i * 2.1) * d * .05 + camX * d * .02;
+      g.globalAlpha = (.38 * (1 - u) + .03) * (.25 + .75 * wv); g.fillStyle = '#efe8d2';
+      g.fillRect(x - w / 2, y, w, 1 + u * 2.2);
+    }
+
+    // water texture: faint drifting dashes, denser toward the horizon
+    g.fillStyle = '#9fb2e6';
+    for (const d of dashes){
+      d.x += d.v * dt; if (d.x > 14) d.x = -14;
+      P(d.x, 0, d.z); const x0 = _x; P(d.x + d.len, 0, d.z);
+      g.globalAlpha = d.a * (.6 + .4 * Math.sin(t * .7 + d.z)); g.fillRect(x0, _y, Math.max(1, _x - x0), 1);
+    }
+
+    // ripples: rings spreading on the plane
+    for (let i = ripples.length - 1; i >= 0; i--){
+      const r = ripples[i], age = t - r.t0, life = 3.4;
+      if (age > life){ ripples.splice(i, 1); continue; }
+      P(r.x, 0, r.z); const sx = _x, sy = _y, k = _k, sq = H0 / r.z;
+      for (let j = 0; j < 3; j++){
+        const rad = (age - j * .22) * 1.15; if (rad <= 0) continue;
+        g.globalAlpha = r.amp * (1 - age / life) * (1 - j * .3) * .55;
+        g.strokeStyle = `rgb(${r.rgb.join(',')})`; g.lineWidth = (1.6 - j * .4) * (1 - age / life) + .4;
+        g.beginPath(); g.ellipse(sx, sy, rad * k, rad * k * sq, 0, 0, 6.283); g.stroke();
+      }
+    }
+
+    // lanterns: update + reflections first
+    const held = new Map(); touches.forEach(h => { if (!h.seq) held.set(h.deg, h); });
+    lanterns.forEach(L => {
+      const h = held.get(L.deg);
+      L.flash *= Math.exp(-dt * 2.4);
+      L.open += ((h || L.held ? 1 : .14) - L.open) * Math.min(1, dt * (h ? 9 : 2.5));
+      L.bead = h ? h.bead : null;
+      const flick = L.quality === 'dim' ? .07 * Math.sin(t * 23 + L.slot) * Math.sin(t * 6.3) : 0;
+      L.act = Math.min(1.5, (L.quality === 'min' ? .2 : .28) + .06 * Math.sin(t * 1.2 + L.slot) + flick + L.flash * .8 + (h || L.held ? .55 : 0));
+      const bob = .015 * Math.sin(t * .9 + L.sway);
+      P(L.x, .1 + bob, L.z); L.sx = _x; L.sy = _y; L.k = _k;
+    });
+    const byDepth = lanterns.slice().sort((a, b) => b.z - a.z);
+    for (const L of byDepth){                                             // coloured light lying on the water
+      P(L.x, 0, L.z); const k = _k, sy = _y;
+      for (let i = 0; i < 14; i++){
+        const u = i / 14, y = sy + 4 + u * k * .9, wv = Math.sin(t * 2 + i * 1.7 + L.sway) * .5 + .5;
+        const w = k * (.12 + .25 * L.act) * (.4 + .8 * wv) * (1 - u * .5);
+        g.globalAlpha = (.22 + .25 * L.act) * (1 - u) * (.5 + .5 * wv); g.fillStyle = `rgb(${L.rgb.join(',')})`;
+        g.fillRect(L.sx + Math.sin(t + i) * k * .03 - w / 2, y, w, 1.4);
+      }
+      blit(L.glow, L.sx, sy + k * .28, k * (.7 + .9 * L.act), k * (1.1 + 1.2 * L.act), .25 + .25 * L.act);
+    }
+
+    // lily pads (dark, drawn normally), then glowing petals and hearts
+    for (const L of byDepth){
+      P(L.x, 0, L.z); const k = _k, sq = H0 / L.z;
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = .92;
+      g.fillStyle = '#06110f'; g.beginPath();
+      g.ellipse(_x, _y, .58 * k, .58 * k * sq, 0, .14, 6.283 - .14); g.lineTo(_x, _y); g.closePath(); g.fill();
+      g.globalAlpha = .18 + .2 * L.act; g.strokeStyle = `rgb(${L.rgb.join(',')})`; g.lineWidth = 1; g.stroke();
+      g.globalCompositeOperation = 'lighter';
+      if (L.deg === 0){                                                    // home lantern: a quiet halo on the water
+        g.globalAlpha = .2 + .1 * Math.sin(t * 1.3); g.beginPath(); g.ellipse(_x, _y, .82 * k, .82 * k * sq, 0, 0, 6.283); g.stroke();
+      }
+      // petals, far ones first
+      const order = [...Array(12).keys()].sort((a, b) => Math.cos(b * Math.PI / 6) - Math.cos(a * Math.PI / 6));
+      const lift = .26 * (1 - L.open);
+      for (const i of order){
+        const on = L.bead === i, col = on && L.beads[i] ? L.beads[i] : L.rgb;
+        const [tx, ty] = petalPath(L, i, L.open, on ? lift + .08 : lift, on ? 1.22 : 1);
+        g.globalAlpha = (on ? .7 : .14 + .26 * L.act) ; g.fillStyle = `rgb(${col.join(',')})`; g.fill();
+        g.globalAlpha = on ? 1 : .3 + .35 * L.act; g.strokeStyle = `rgb(${col.map(c => Math.min(255, c + 60)).join(',')})`; g.lineWidth = on ? 1.4 : .8; g.stroke();
+        if (on) blit(glow(col), tx, ty, k * .9, k * .9, .9);
+      }
+      blit(L.glow, L.sx, L.sy, k * (.8 + 1.3 * L.act), k * (.8 + 1.3 * L.act), .6 + .4 * L.act);
+      blit(WARM, L.sx, L.sy, k * (.16 + .2 * L.act), k * (.16 + .2 * L.act), .55 + .4 * L.act);
+      blit(WHITE, L.sx, L.sy, k * (.07 + .1 * L.act), k * (.07 + .1 * L.act), .7 + .3 * L.act);
+    }
+
+    // fireflies and their reflections
+    for (const fl of flies){
+      fl.x += Math.sin(t * fl.sp + fl.ph) * dt * .25; fl.z += Math.cos(t * fl.sp * .7 + fl.ph) * dt * .2;
+      const y = fl.y + .12 * Math.sin(t * .9 + fl.ph), b = Math.max(0, Math.sin(t * fl.bl + fl.ph)) ** 3;
+      P(fl.x, y, fl.z); blit(WARM, _x, _y, _k * .16, _k * .16, b * .9);
+      P(fl.x, -y, fl.z); blit(WARM, _x, _y, _k * .14, _k * .22, b * .25);
+    }
+
+    // mist drifting low over the water
+    for (const m of mists){
+      m.x += m.v * dt; if (m.x > 14) m.x = -14; if (m.x < -14) m.x = 14;
+      P(m.x, m.y, m.z); blit(MIST, _x, _y, m.s * _k, m.s * _k * .28, m.a);
+    }
+
+    // a vignette to frame it
+    g.globalCompositeOperation = 'source-over';
+    gr = g.createRadialGradient(W / 2, H * .55, Math.min(W, H) * .35, W / 2, H * .55, Math.max(W, H) * .8);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,4,.7)');
+    g.globalAlpha = 1; g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    requestAnimationFrame(frame);
+  }
+
+  addEventListener('pointermove', e => { mouseX = e.clientX / innerWidth; mouseY = e.clientY / innerHeight; });
+  build(); resize(); addEventListener('resize', resize); requestAnimationFrame(frame);
+
+  return {
+    canvas: cv, hit, petalAt, wake, nudge, touchWater,
+    paint: (deg, rgb, quality, beads) => { const L = lanterns[deg]; L.rgb = rgb; L.glow = glow(rgb); L.quality = quality; L.beads = beads; },
+    hold: (deg, d) => { lanterns[deg].held = Math.max(0, lanterns[deg].held + d); },
+    heart: deg => ({ x: lanterns[deg].sx, y: lanterns[deg].sy }),
+    touches: fn => { touchFn = fn; },
+  };
+})();
+
+/* ===================== APP ===================== */
+const state = { key: 7, mode: 'major', oct: 0, inv: 0, keyMod: null };
+const held = new Map();   // id -> { deg, px, py, bead, key, chord, bass, voices }
+
+const chordOf = h => Harmony.blend(Harmony.chord(state.key, state.mode, h.deg), state.keyMod ?? h.bead);
+const voiceOf = c => Harmony.voice(c, state.oct, state.inv);
+function beadsFor(deg){
+  const c = Harmony.chord(state.key, state.mode, deg);
+  return Harmony.MODS.map((_, m) => rgbOfPc(Harmony.blendPc(c, m), Harmony.blend(c, m).intervals[1] === 3 ? 'min' : 'maj'));
+}
+Lake.touches(() => held.values());
+
+function start(id, deg, px, py, key, bead = null){
+  release(id);
+  const h = { deg, px, py, bead, key, voices: new Map() };
+  h.chord = chordOf(h);
+  const v = voiceOf(h.chord);
+  h.bass = Synth.note(v.bass, .45);
+  v.notes.forEach(n => h.voices.set(n, Synth.note(n, .72)));
+  held.set(id, h);
+  Lake.hold(deg, 1); Lake.wake(deg);
+  $('hint').classList.add('gone');
+}
+function retune(h){
+  h.chord = chordOf(h);
+  const want = new Set(voiceOf(h.chord).notes);
+  for (const [n, vo] of h.voices) if (!want.has(n)){ vo.stop(); h.voices.delete(n); }
+  for (const n of want) if (!h.voices.has(n)) h.voices.set(n, Synth.note(n, .7));
+}
+function release(id){
+  const h = held.get(id); if (!h) return;
+  h.bass.stop(); h.voices.forEach(v => v.stop());
+  held.delete(id); Lake.hold(h.deg, -1);
+}
+
+function paintAll(){
+  for (let d = 0; d < 7; d++){
+    const c = Harmony.chord(state.key, state.mode, d);
+    Lake.paint(d, rgbOfPc(c.rootPc, c.quality), c.quality, beadsFor(d));
+  }
+}
+
+/* touch the water: nearest lantern plays, the petal under you bends it */
+const cv = Lake.canvas;
+cv.addEventListener('pointerdown', e => {
+  if (!Synth.ready) return;
+  e.preventDefault();
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  Lake.touchWater(e.clientX, e.clientY);
+  const deg = Lake.hit(e.clientX, e.clientY);
+  start(e.pointerId, deg, e.clientX, e.clientY, false, Lake.petalAt(deg, e.clientX, e.clientY));
+});
+cv.addEventListener('pointermove', e => {
+  const h = held.get(e.pointerId); if (!h) return;
+  h.px = e.clientX; h.py = e.clientY;
+  const deg = Lake.hit(h.px, h.py);
+  if (deg !== h.deg){ start(e.pointerId, deg, h.px, h.py, false, Lake.petalAt(deg, h.px, h.py)); return; }
+  const b = Lake.petalAt(h.deg, h.px, h.py);
+  if (b !== h.bead){ h.bead = b; retune(h); Lake.nudge(h.deg, b != null ? beadsFor(h.deg)[b] : null); }
+});
+['pointerup','pointercancel'].forEach(t => addEventListener(t, e => release(e.pointerId)));
+addEventListener('blur', () => [...held.keys()].forEach(release));
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+/* keyboard: A–J wake lanterns, hold 1–= to bend everything */
+const LETTERS = 'asdfghj', BEND_KEYS = '1234567890-=';
+addEventListener('keydown', e => {
+  if (e.repeat || !Synth.ready) return;
+  const d = LETTERS.indexOf(e.key.toLowerCase());
+  if (d >= 0){ const p = Lake.heart(d); start('k' + d, d, p.x, p.y, true); return; }
+  const m = BEND_KEYS.indexOf(e.key);
+  if (m >= 0){ state.keyMod = m; held.forEach(h => { retune(h); Lake.nudge(h.deg); }); }
+});
+addEventListener('keyup', e => {
+  const d = LETTERS.indexOf(e.key.toLowerCase());
+  if (d >= 0) return release('k' + d);
+  if (BEND_KEYS.indexOf(e.key) === state.keyMod && state.keyMod != null){ state.keyMod = null; held.forEach(retune); }
+});
+
+window.__startAudio = () => { if (!Synth.ready) Synth.init().catch(e => console.warn('audio', e)); };
+if (window.__entered) window.__startAudio();
+paintAll();
+</script>
+</body>
+</html>
