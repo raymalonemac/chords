@@ -23,7 +23,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .brand i{width:6px;height:6px;border-radius:50%;background:var(--key,var(--teal));box-shadow:0 0 10px var(--key,var(--teal));animation:beat 2.4s ease-in-out infinite}
 @keyframes beat{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 
-#hint{position:fixed;left:0;right:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 118px);text-align:center;
+#hint{position:fixed;left:0;right:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 144px);text-align:center;
   font:400 10.5px/1.4 var(--mono);letter-spacing:.22em;color:var(--faint);pointer-events:none;transition:opacity 1.2s}
 #hint.gone{opacity:0}
 #hint.weave{opacity:1}
@@ -55,7 +55,7 @@ body.weaving #bClear{display:flex}
 .mnote{margin:0;max-width:420px;text-align:center;font-size:13px;line-height:1.5;color:var(--faint)}
 
 /* hud: a drifting chain of organelles, no buttons */
-#hud{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:18px;padding:0 26px}
+#hud{position:fixed;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 26px);transform:translateX(-50%);display:flex;align-items:center;gap:18px;padding:0 26px}
 #hud::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;
   background:linear-gradient(90deg,transparent,rgba(130,150,255,.28) 12%,rgba(98,230,214,.22) 50%,rgba(130,150,255,.28) 88%,transparent);
   box-shadow:0 0 8px rgba(110,140,255,.35)}
