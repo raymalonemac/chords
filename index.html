@@ -39,6 +39,15 @@ body.weaving #bClear{display:flex}
 .danger{border-color:rgba(255,110,120,.5);color:#ffb3b8;background:rgba(90,20,30,.35)}
 .confirmTitle{font-weight:300;font-size:24px;letter-spacing:.02em;color:#ffb3b8}
 .row{display:flex;gap:12px}
+#bMidi.on svg .stroke{stroke:var(--teal)} #bMidi.on svg .lit{fill:var(--teal)}
+.midiIn{gap:22px;max-width:640px}
+.ports{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.port,.tog,.chans button{font:500 11px/1 var(--mono);letter-spacing:.16em;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:12px 16px;transition:all .15s}
+.port.on,.tog.on,.chans button.on{color:#04050c;background:var(--teal);border-color:var(--teal);box-shadow:0 0 18px rgba(98,230,214,.45)}
+.chans{display:grid;grid-template-columns:repeat(8,40px);gap:6px}
+.chans button{padding:10px 0;letter-spacing:0}
+.toggles{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.mnote{margin:0;max-width:420px;text-align:center;font-size:13px;line-height:1.5;color:var(--faint)}
 
 /* hud: glyphs only */
 #hud{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);
@@ -100,8 +109,24 @@ body.weaving #bClear{display:flex}
 <nav id="weavebar">
   <button class="ib" id="bWeave" aria-label="Weave"><svg viewBox="0 0 24 24"><path class="stroke" d="M3 14c0-7 18-7 18 0s-18 7-18 0"/><circle cx="12" cy="9" r="2.4" class="lit"/></svg></button>
   <button class="ib" id="bPlay" aria-label="Play"><svg viewBox="0 0 24 24" id="gPlay"></svg></button>
+  <button class="ib" id="bMidi" aria-label="MIDI out"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="stroke"/><circle cx="7.5" cy="11" r="1.2" class="lit"/><circle cx="9" cy="7.6" r="1.2" class="lit"/><circle cx="12" cy="6.4" r="1.2" class="lit"/><circle cx="15" cy="7.6" r="1.2" class="lit"/><circle cx="16.5" cy="11" r="1.2" class="lit"/><path class="stroke" d="M10.5 18h3"/></svg></button>
   <button class="ib" id="bClear" aria-label="Untie all"><svg viewBox="0 0 24 24"><path class="stroke" d="M6 6l12 12M18 6L6 18"/></svg></button>
 </nav>
+
+<div class="sheet" id="midiSheet">
+  <div class="sheetIn midiIn">
+    <div class="sheetTitle">MIDI OUT</div>
+    <div class="ports" id="ports"></div>
+    <div class="chans" id="chans"></div>
+    <div class="toggles">
+      <button class="tog" data-k="inside">inside sound</button>
+      <button class="tog" data-k="drums">drums on 10</button>
+      <button class="tog" data-k="clock">send clock</button>
+    </div>
+    <p class="mnote" id="midiNote"></p>
+    <button class="pill" id="midiClose">Close</button>
+  </div>
+</div>
 
 <div class="sheet" id="confirm">
   <div class="sheetIn">
@@ -201,6 +226,17 @@ const LOOK = { maj:[90,70], min:[72,60], dim:[40,58], aug:[96,78] };
 const rgbOfPc = (pc, q = 'maj') => hsl(hueOf(pc), LOOK[q][0], LOOK[q][1]);
 
 /* ===================== SYNTH ===================== */
+/* ===================== MIDI OUT ===================== */
+const Midi = { access: null, out: null, outId: null, ch: 0, drums: true, inside: true, clock: false, supported: !!navigator.requestMIDIAccess };
+let audioNow = () => 0;
+const mts = t => performance.now() + Math.max(0, t - audioNow()) * 1000;
+function mSend(bytes, t){ if (!Midi.out) return; try { Midi.out.send(bytes, t != null ? mts(t) : undefined); } catch (_) {} }
+function midiHit(note, vel, t){
+  if (!Midi.drums) return;
+  mSend([0x99, note, Math.round(30 + vel * 97)], t); mSend([0x89, note, 0], t + .08);
+}
+function midiPanic(){ if (!Midi.out) return; mSend([0xB0 | Midi.ch, 123, 0]); mSend([0xB0 | Midi.ch, 120, 0]); mSend([0xB9, 123, 0]); }
+
 const Synth = (() => {
   let ctx, bus, dry, noise, current = 0;
   const COUNT = 4;
@@ -224,6 +260,7 @@ const Synth = (() => {
     const hatSend = ctx.createGain(); hatSend.gain.value = .12; dry.connect(hatSend); hatSend.connect(hp);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     comp.connect(ctx.destination);
+    audioNow = () => ctx.currentTime;
     await ctx.resume();
   }
   const osc = (type, f, det, dest, t) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(dest); o.start(t); return o; };
@@ -262,10 +299,15 @@ const Synth = (() => {
 
   function note(midi, vel, when){
     const t = Math.max(ctx.currentTime, when || 0), f = 440 * 2 ** ((midi - 69) / 12);
-    const amp = ctx.createGain(); amp.gain.setValueAtTime(0, t); amp.connect(bus);
-    const v = VOICES[current](f, vel, t, amp);
+    const ch = Midi.ch;
+    mSend([0x90 | ch, midi, Math.max(1, Math.min(127, Math.round(vel * 150)))], t);
+    const inside = Midi.inside || !Midi.out;
+    let amp = null, v = null;
+    if (inside){ amp = ctx.createGain(); amp.gain.setValueAtTime(0, t); amp.connect(bus); v = VOICES[current](f, vel, t, amp); }
     return { stop(at){
       const n = Math.max(ctx.currentTime, at || 0);
+      mSend([0x80 | ch, midi, 0], n);
+      if (!v) return;
       if (n > ctx.currentTime + .005){ amp.gain.cancelScheduledValues(n); }
       else if (amp.gain.cancelAndHoldAtTime) amp.gain.cancelAndHoldAtTime(n);
       else { amp.gain.cancelScheduledValues(n); amp.gain.setValueAtTime(amp.gain.value, n); }
@@ -274,10 +316,12 @@ const Synth = (() => {
     }};
   }
   const blip = (midi, vel, when, dur) => note(midi, vel, when).stop(when + dur);
-  function kick(t){
+  function kick(t, acc = 1){
+    midiHit(36, acc, t);
+    if (!Midi.inside && Midi.out) return;
     const o = ctx.createOscillator(), a = ctx.createGain();
     o.frequency.setValueAtTime(155, t); o.frequency.exponentialRampToValueAtTime(42, t + .13);
-    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(1, t + .003); a.gain.exponentialRampToValueAtTime(.001, t + .42);
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(acc, t + .003); a.gain.exponentialRampToValueAtTime(.001, t + .42);
     o.connect(a); a.connect(dry); o.start(t); o.stop(t + .45);
     const c = ctx.createBufferSource(), cf = ctx.createBiquadFilter(), ca = ctx.createGain();   // soft click
     c.buffer = noise; cf.type = 'highpass'; cf.frequency.value = 2500;
@@ -285,6 +329,8 @@ const Synth = (() => {
     c.connect(cf); cf.connect(ca); ca.connect(dry); c.start(t); c.stop(t + .02);
   }
   function hat(t){
+    midiHit(42, .75, t);
+    if (!Midi.inside && Midi.out) return;
     const n = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), bp = ctx.createBiquadFilter(), a = ctx.createGain();
     n.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 7000; bp.type = 'bandpass'; bp.frequency.value = 10000; bp.Q.value = .8;
     a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.32, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
@@ -661,7 +707,7 @@ const Scene = (() => {
 
   return {
     canvas: cv, fire, nudge, step, hit, beadAt,
-    kick: () => { kickV = 1; }, hat: () => { hatV = 1; },
+    kick: (v = 1) => { kickV = Math.max(kickV, v); }, hat: () => { hatV = 1; },
     soma: deg => ({ x: neurons[deg].sx, y: neurons[deg].sy }),
     hold: (deg, d) => { neurons[deg].held = Math.max(0, neurons[deg].held + d); },
     paint: (deg, rgb, quality) => { const n = neurons[deg]; n.rgb = rgb; n.rgbs = rgb.join(','); n.glow = glow(rgb); n.quality = quality; },
@@ -755,10 +801,20 @@ function enterEdit(i){
 }
 function exitEdit(){ prog.edit = null; paintWeave(); }
 
+const clk = { next: 0 };
+setInterval(() => {                       // 24 ticks per beat while the string plays
+  if (!Midi.clock || !Midi.out || !prog.playing){ clk.next = 0; return; }
+  const tk = 60 / arp.bpm / 24, now = Synth.now;
+  if (!clk.next || clk.next < now - .05) clk.next = prog.t0 + Math.max(0, Math.ceil((now - prog.t0) / tk)) * tk;
+  while (clk.next < now + .1){ mSend([0xF8], clk.next); clk.next += tk; }
+}, 20);
+
 function setPlaying(on){
+  const was = prog.playing;
   prog.playing = on && prog.steps.length > 0;
+  if (Midi.clock && Midi.out && was !== prog.playing) mSend([prog.playing ? 0xFA : 0xFC]);
   if (prog.playing){ prog.t0 = Synth.now + .05; prog.idx = -1; }
-  else { release('seq'); prog.idx = -1; }
+  else { release('seq'); prog.idx = -1; midiPanic(); }
   paintWeave();
 }
 
@@ -850,15 +906,15 @@ cv.addEventListener('pointermove', e => {
   }
   release(e.pointerId);
 }));
-addEventListener('blur', () => [...held.keys()].forEach(release));
+addEventListener('blur', () => { [...held.keys()].forEach(release); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 /* keyboard: A–J wake neurons, hold 1–8 to blend everything */
 const LETTERS = 'asdfghj', BEND_KEYS = '1234567890-=', sheet = $('sheet');
 addEventListener('keydown', e => {
-  if (e.key === 'Escape'){ if (prog.edit != null) exitEdit(); confirmEl.classList.remove('open'); return closeSheet(); }
+  if (e.key === 'Escape'){ if (prog.edit != null) exitEdit(); confirmEl.classList.remove('open'); midiSheet.classList.remove('open'); return closeSheet(); }
   if (e.key === ' ' && Synth.ready){ e.preventDefault(); setPlaying(!prog.playing); return; }
-  if (e.repeat || !Synth.ready || sheet.classList.contains('open') || confirmEl.classList.contains('open')) return;
+  if (e.repeat || !Synth.ready || document.querySelector('.sheet.open:not(#start)')) return;
   const d = LETTERS.indexOf(e.key.toLowerCase());
   if (d >= 0){ const s = Scene.soma(d); start('k' + d, d, s.x, s.y, true); return; }
   const m = BEND_KEYS.indexOf(e.key);
@@ -952,7 +1008,7 @@ setInterval(() => {
   }
   while (drum.next < now + .12){
     const at = drum.next, pos = drum.beat % 4, wait = Math.max(0, (at - now) * 1000);
-    if (pos === 0){ Synth.kick(at); setTimeout(Scene.kick, wait); }
+    Synth.kick(at, pos === 0 ? 1 : .82); setTimeout(() => Scene.kick(pos === 0 ? 1 : .55), wait);   // four on the floor
     if (pos === 2){ Synth.hat(at);  setTimeout(Scene.hat, wait); }
     drum.beat++; drum.next += bd;
   }
@@ -1001,11 +1057,52 @@ $('cCancel').onclick = () => confirmEl.classList.remove('open');
 $('cOk').onclick = () => { setPlaying(false); prog.steps = []; save(); paintWeave(); confirmEl.classList.remove('open'); };
 confirmEl.addEventListener('click', e => { if (e.target === confirmEl) confirmEl.classList.remove('open'); });
 
+/* MIDI sheet */
+const midiSheet = $('midiSheet');
+function saveMidi(){ try { localStorage.setItem('synapse.midi', JSON.stringify({ outId: Midi.outId, ch: Midi.ch, drums: Midi.drums, inside: Midi.inside, clock: Midi.clock })); } catch (_) {} }
+function loadMidi(){ try { Object.assign(Midi, JSON.parse(localStorage.getItem('synapse.midi') || '{}')); } catch (_) {} }
+async function openMidi(){
+  if (!Midi.supported) return false;
+  if (!Midi.access){
+    try { Midi.access = await navigator.requestMIDIAccess(); Midi.access.onstatechange = () => { pickOut(Midi.outId); paintMidi(); }; }
+    catch (_) { return false; }
+  }
+  pickOut(Midi.outId); return true;
+}
+function pickOut(id){
+  if (Midi.out && Midi.out.id !== id) midiPanic();
+  Midi.outId = id; Midi.out = null;
+  if (id && Midi.access) Midi.access.outputs.forEach(o => { if (o.id === id && o.state !== 'disconnected') Midi.out = o; });
+}
+function paintMidi(){
+  $('bMidi').classList.toggle('on', !!Midi.out);
+  const ports = $('ports'); ports.innerHTML = '';
+  const add = (label, id) => { const b = document.createElement('button'); b.className = 'port' + ((Midi.outId || null) === id ? ' on' : ''); b.textContent = label;
+    b.onclick = () => { pickOut(id); saveMidi(); paintMidi(); }; ports.appendChild(b); };
+  add('off', null);
+  if (Midi.access) Midi.access.outputs.forEach(o => add(o.name, o.id));
+  $('chans').innerHTML = '';
+  for (let c = 0; c < 16; c++){ const b = document.createElement('button'); b.textContent = c + 1; b.classList.toggle('on', c === Midi.ch);
+    b.onclick = () => { midiPanic(); Midi.ch = c; saveMidi(); paintMidi(); }; $('chans').appendChild(b); }
+  document.querySelectorAll('.tog').forEach(b => b.classList.toggle('on', !!Midi[b.dataset.k]));
+  $('midiNote').textContent = !Midi.supported ? 'This browser can’t send MIDI. Open Synapse in Chrome or Edge on the Mac.'
+    : !Midi.access ? 'Allow MIDI access when the browser asks.'
+    : Midi.access.outputs.size ? 'Chords go to the channel you pick; kick and hi-hat to channel 10 (36, 42). Clock follows the string.'
+    : 'No MIDI outputs found. Turn on the IAC Driver in Audio MIDI Setup to reach your DAW.';
+}
+document.querySelectorAll('.tog').forEach(b => b.onclick = () => { Midi[b.dataset.k] = !Midi[b.dataset.k]; saveMidi(); paintMidi(); });
+$('bMidi').onclick = async () => { await openMidi(); paintMidi(); midiSheet.classList.add('open'); };
+$('midiClose').onclick = () => midiSheet.classList.remove('open');
+midiSheet.addEventListener('click', e => { if (e.target === midiSheet) midiSheet.classList.remove('open'); });
+loadMidi();
+if (Midi.outId && Midi.supported && navigator.permissions) navigator.permissions.query({ name: 'midi' }).then(r => { if (r.state === 'granted') openMidi().then(paintMidi); }).catch(() => {});
+
 $('startBtn').addEventListener('click', async () => { await Synth.init(); $('start').classList.add('gone'); });
 
 load();
 paintAll();
 paintWeave();
+paintMidi();
 </script>
 </body>
 </html>
