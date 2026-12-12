@@ -102,6 +102,82 @@ body.weaving #bClear{display:flex}
   box-shadow:0 0 calc(6px + var(--fy,0) * 20px) rgba(160,230,255,.95),0 0 calc(2px + var(--fy,0) * 8px) #fff}
 .sep{width:6px;height:6px;border-radius:50%;background:rgba(150,170,255,.35);box-shadow:0 0 8px rgba(150,170,255,.6)}
 
+/* ---------- chambers: full-screen spaces where each feature is tuned ---------- */
+.chamber{background:radial-gradient(ellipse at 50% 46%,rgba(20,24,70,.55),rgba(1,1,6,.94) 62%)}
+.chamber .chIn{display:flex;flex-direction:column;align-items:center;gap:40px;transform:scale(.96);opacity:0;transition:transform .45s cubic-bezier(.2,1.2,.4,1),opacity .3s}
+.chamber.open .chIn{transform:none;opacity:1}
+.chWord{font:500 9.5px/1 var(--mono);letter-spacing:.6em;margin-right:-.6em;color:rgba(200,215,255,.32)}
+.closeOrb{position:absolute;top:28px;right:34px;width:26px;height:26px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,rgba(255,200,210,.35),rgba(120,30,50,.3) 50%,rgba(10,4,8,.9) 75%);
+  box-shadow:0 0 14px rgba(255,110,130,.25),inset 0 0 8px rgba(255,140,160,.3);transition:transform .2s}
+.closeOrb:hover{transform:scale(1.25)}
+.cells{display:flex;gap:44px;align-items:center;justify-content:center}
+.cells.col{flex-direction:column;gap:14px}
+.cell{position:relative;width:var(--s,128px);height:var(--s,128px);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;
+  background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.1),rgba(120,140,255,.06) 40%,rgba(4,5,16,.96) 72%);
+  box-shadow:inset 0 0 18px rgba(140,160,255,.16),inset -6px -9px 18px rgba(0,0,0,.65),0 0 26px rgba(90,110,255,.08);
+  transition:transform .35s cubic-bezier(.3,1.5,.5,1),box-shadow .35s}
+.cell::before{content:"";position:absolute;inset:-9px;border-radius:50%;border:1px solid rgba(150,170,255,.12);transform:rotateX(72deg) rotateZ(var(--tilt,24deg));animation:orbit 14s linear infinite}
+.cell::after{content:"";position:absolute;width:4px;height:4px;border-radius:50%;background:#dfe8ff;box-shadow:0 0 7px #bcd0ff;top:50%;left:50%;
+  offset-path:circle(calc(var(--s,128px) / 2 + 8px) at 0 0);animation:electron 8s linear infinite;opacity:.0;transition:opacity .3s}
+.cell:hover{transform:scale(1.07)}
+.cell:hover::after{opacity:.6}
+.cell.on{box-shadow:inset 0 0 26px rgba(98,230,214,.42),inset -6px -9px 18px rgba(0,0,0,.5),0 0 46px rgba(98,230,214,.32)}
+.cell.on::before{border-color:rgba(98,230,214,.45);animation-duration:5s}
+.cell.on::after{opacity:1;background:#bffff6;box-shadow:0 0 10px #62e6d6;animation-duration:3s}
+.cell svg{width:58%;height:58%;overflow:visible}
+.cell .lit{fill:#eef3ff;filter:drop-shadow(0 0 4px rgba(200,215,255,.95))}
+.cell .dim{fill:rgba(200,210,255,.16)}
+.cell .ln{fill:none;stroke:#e6eeff;stroke-width:1.3;stroke-linecap:round;filter:drop-shadow(0 0 3px rgba(190,210,255,.9))}
+.filament{position:absolute;width:1px;background:linear-gradient(rgba(130,150,255,0),rgba(130,150,255,.35),rgba(130,150,255,0));box-shadow:0 0 8px rgba(120,140,255,.5)}
+/* animated organisms */
+@keyframes blip{0%{opacity:1;transform:scale(1.5)}35%{opacity:.25;transform:scale(1)}100%{opacity:.15}}
+.blip{opacity:.15;transform-box:fill-box;transform-origin:center;animation:blip var(--d,1.6s) linear infinite}
+@keyframes breathe2{0%,100%{transform:scale(.82);opacity:.7}50%{transform:scale(1.08);opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes spark{0%{transform:scale(.3);opacity:1}70%{transform:scale(1.15);opacity:.15}100%{transform:scale(1.2);opacity:0}}
+.neb{width:62%;height:62%;border-radius:50%;filter:blur(5px);animation:breathe2 3.4s ease-in-out infinite;
+  background:radial-gradient(circle at 45% 45%,#fff,rgba(160,190,255,.85) 22%,rgba(120,90,230,.45) 48%,transparent 70%)}
+.spinSlow{transform-origin:12px 12px;animation:spin 16s linear infinite}
+.sparkRays{transform-origin:12px 12px;animation:spark .9s ease-out infinite}
+.shimmer{animation:breathe2 1.8s ease-in-out infinite;transform-origin:12px 12px}
+/* height column */
+.heights{position:relative;display:flex;flex-direction:column;align-items:center;gap:16px}
+/* light pads */
+.bigXY{position:relative;width:min(46vh,420px);aspect-ratio:1;border-radius:50%;cursor:crosshair;touch-action:none;overflow:hidden;
+  background:radial-gradient(circle at 50% 50%,rgba(120,90,230,.28),rgba(30,140,160,.12) 50%,rgba(4,5,16,.96) 71%);
+  box-shadow:inset 0 0 40px rgba(130,150,255,.22),0 0 60px rgba(100,90,255,.14)}
+.bigXY::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(var(--fx,100%) - 4%),rgba(1,1,6,.72) calc(var(--fx,100%) + 10%))}
+.bigXY::after{content:"";position:absolute;inset:14%;border-radius:50%;border:1px dashed rgba(150,170,255,.1)}
+.star{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;
+  box-shadow:0 0 calc(10px + var(--fy,0) * 40px) rgba(160,230,255,.95),0 0 3px #fff}
+.star i{position:absolute;left:50%;top:50%;border-radius:50%;border:1px solid rgba(160,230,255,.5);transform:translate(-50%,-50%);animation:ring 1.6s ease-out infinite}
+@keyframes ring{from{width:14px;height:14px;opacity:.9}to{width:calc(30px + var(--fy,0) * 120px);height:calc(30px + var(--fy,0) * 120px);opacity:0}}
+.bigBeam{width:min(72vw,980px);height:120px;display:flex;align-items:center;cursor:ew-resize;touch-action:none;position:relative}
+.bigBeam::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(150,170,255,.12)}
+.bb{position:relative;height:3px;border-radius:3px;background:linear-gradient(90deg,rgba(98,230,214,0),rgba(98,230,214,.7) 25%,#f0feff);
+  box-shadow:0 0 16px rgba(140,220,255,.9),0 0 50px rgba(120,160,255,.55);animation:tick var(--beat,.55s) ease-out infinite}
+.bb::after{content:"";position:absolute;right:-13px;top:50%;width:26px;height:26px;margin-top:-13px;border-radius:50%;
+  background:radial-gradient(circle at 35% 32%,#fff,#bfefff 40%,rgba(98,230,214,.3) 70%,transparent 72%);box-shadow:0 0 30px #bfe9ff,0 0 80px rgba(98,230,214,.55)}
+.beats{position:absolute;left:0;right:0;top:calc(50% + 26px);display:flex;justify-content:space-between;pointer-events:none}
+.beats i{width:3px;height:3px;border-radius:50%;background:rgba(190,210,255,.25)}
+.bbNum{font:200 13px/1 var(--mono);letter-spacing:.4em;color:rgba(200,215,255,.3)}
+/* mixer: pillars of light */
+.mixer{display:flex;gap:56px;align-items:flex-start}
+.pillar{display:flex;flex-direction:column;align-items:center;gap:22px}
+.track{position:relative;width:32px;height:min(46vh,360px);border-radius:15px;cursor:ns-resize;touch-action:none;
+  background:linear-gradient(rgba(4,5,16,.9),rgba(10,12,34,.9));box-shadow:inset 0 0 12px rgba(0,0,0,.8),inset 0 0 0 1px rgba(150,170,255,.08)}
+.fill{position:absolute;left:11px;right:11px;bottom:6px;border-radius:5px;background:linear-gradient(to top,rgba(var(--c),.05),rgba(var(--c),.95));
+  box-shadow:0 0 18px rgba(var(--c),.6),0 0 40px rgba(var(--c),.25)}
+.cap{position:absolute;left:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff,rgba(var(--c),1) 45%,rgba(var(--c),.2) 72%,transparent 74%);box-shadow:0 0 22px rgba(var(--c),.9)}
+.pillar .cell{--s:70px}
+.tip{position:absolute;top:calc(100% + 16px);left:50%;transform:translateX(-50%);font:500 9px/1 var(--mono);letter-spacing:.4em;color:rgba(200,215,255,.55);opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;text-shadow:0 0 8px rgba(120,150,255,.8)}
+.cell:hover .tip{opacity:1}
+.divs{display:flex;gap:10px;margin-top:-6px}
+.divs .cell{--s:34px}
+.divs .cell::before{inset:-5px}
+
 /* full-screen sheets */
 .sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
   background:rgba(1,1,6,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
@@ -176,9 +252,16 @@ body.weaving #bClear{display:flex}
   <button class="ib" id="bVoice"><svg viewBox="0 0 24 24" id="gVoice"></svg><small>voice</small></button>
   <i class="sep"></i>
   <button class="ib" id="bPulse"><svg viewBox="0 0 24 24" id="gPulse"></svg><small>pulse</small></button>
-  <div class="xyBox" id="xyBox" aria-label="Filter: left/right cutoff, up/down resonance"><div class="xy" id="xy"><i id="xyDot"></i></div><small>filter</small></div>
-  <div class="beamBox" id="beamBox" aria-label="Tempo: drag to stretch"><div class="beamTrack"><div class="beam" id="beam"></div></div><small>tempo</small></div>
+  <div class="xyBox" id="xyBox" aria-label="Filter"><div class="xy" id="xy"><i id="xyDot"></i></div><small>filter</small></div>
+  <div class="beamBox" id="beamBox" aria-label="Tempo"><div class="beamTrack"><div class="beam" id="beam"></div></div><small>tempo</small></div>
+  <i class="sep"></i>
+  <button class="ib" id="bMix" aria-label="Mixer"><svg viewBox="0 0 24 24" id="gMix"></svg><small>mix</small></button>
 </nav>
+
+<div class="sheet chamber" id="chamber">
+  <button class="closeOrb" id="chClose" aria-label="Close"></button>
+  <div class="chIn" id="chIn"></div>
+</div>
 
 <div class="sheet" id="sheet">
   <div class="sheetIn">
@@ -275,6 +358,18 @@ function midiPanic(){ if (!Midi.out) return; mSend([0xB0 | Midi.ch, 123, 0]); mS
 const Synth = (() => {
   let ctx, bus, dry, noise, lpf, lpfNode, current = 0;
   const filt = { x: 1, y: .12 };
+  // mixer levels 0..1 (what the light pillars show)
+  const mix = { synth: .8, drums: .8, reverb: .5, delay: .25, fb: .4, div: .75 };
+  let send, dlSend, dl, dlFb, bpmNow = 108;
+  function applyMix(){
+    if (!ctx) return;
+    const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .04);
+    set(bus.gain, mix.synth * .62); set(dry.gain, mix.drums); set(send.gain, mix.reverb * .84);
+    set(dlSend.gain, mix.delay * .8); set(dlFb.gain, mix.fb * .85);
+    set(dl.delayTime, Math.min(1.9, 60 / bpmNow * mix.div));
+  }
+  function setMix(k, v){ mix[k] = k === 'div' ? v : Math.max(0, Math.min(1, v)); applyMix(); }
+  function syncTempo(bpm){ bpmNow = bpm; applyMix(); }
   const cutoffHz = x => 70 * Math.pow(18000 / 70, x);          // exponential sweep, 70 Hz .. 18 kHz
   const resQ = y => .7 + y * y * 19;                            // .7 .. ~20
   // the filter is created after the buses, so they connect through a junction node made first
@@ -299,7 +394,7 @@ const Synth = (() => {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
     bus = ctx.createGain(); bus.gain.value = .5;
-    const send = ctx.createGain(); send.gain.value = .42;
+    send = ctx.createGain(); send.gain.value = .42;
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
     const verb = ctx.createConvolver(); verb.buffer = impulse(3.4, 2.8);
     bus.connect(lpfIn()); bus.connect(send); send.connect(hp); hp.connect(verb); verb.connect(lpfIn());
@@ -310,8 +405,14 @@ const Synth = (() => {
     lpf.frequency.value = cutoffHz(filt.x); lpf.Q.value = resQ(filt.y);
     const trim = ctx.createGain(); trim.gain.value = 1;
     lpfIn().connect(lpf); lpf.connect(trim); trim.connect(comp);
+    // echo: tempo-synced feedback delay, darkened a little on every repeat
+    dlSend = ctx.createGain(); dl = ctx.createDelay(2); dlFb = ctx.createGain();
+    const dlTone = ctx.createBiquadFilter(); dlTone.type = 'lowpass'; dlTone.frequency.value = 3800;
+    bus.connect(dlSend); dlSend.connect(dl); dl.connect(dlTone); dlTone.connect(dlFb); dlFb.connect(dl);
+    dlTone.connect(lpfIn()); dlTone.connect(send);
+    applyMix();
     comp.connect(ctx.destination);
-    audioNow = () => ctx.currentTime;
+    audioNow = () => ctx.currentTime; bpmNow = arp.bpm;
     await ctx.resume();
   }
   const osc = (type, f, det, dest, t) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(dest); o.start(t); return o; };
@@ -387,7 +488,7 @@ const Synth = (() => {
     a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.64, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
     n.connect(hp); hp.connect(bp); bp.connect(a); a.connect(dry); n.start(t); n.stop(t + .09);
   }
-  return { init, note, blip, kick, hat, setFilter, filt, COUNT,
+  return { init, note, blip, kick, hat, setFilter, filt, mix, setMix, syncTempo, COUNT,
     get now(){ return ctx ? ctx.currentTime : 0; },
     get ready(){ return !!ctx; },
     get voice(){ return current; }, set voice(i){ current = i; } };
@@ -877,10 +978,11 @@ const totalBars = () => prog.steps.reduce((a, s) => a + s.bars, 0);
 const barDur = () => 240 / arp.bpm;
 function stepRgb(s){ const c = Harmony.chord(state.key, state.mode, s.deg);
   return s.bead == null ? rgbOfPc(c.rootPc, c.quality) : beadsFor(s.deg)[s.bead]; }
-function save(){ try { localStorage.setItem('synapse', JSON.stringify({ steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, bpm: arp.bpm, filter: Synth.filt, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
+function save(){ try { localStorage.setItem('synapse', JSON.stringify({ steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, bpm: arp.bpm, filter: Synth.filt, mix: Synth.mix, oct: state.oct, inv: state.inv, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
 function load(){ try { const d = JSON.parse(localStorage.getItem('synapse') || 'null'); if (!d) return;
   prog.steps = d.steps || []; state.key = d.key ?? state.key; state.mode = d.mode || state.mode;
-  arp.bpm = d.bpm ?? arp.bpm; if (d.filter) Synth.setFilter(d.filter.x, d.filter.y); arp.mode = d.pulse ?? arp.mode; Synth.voice = d.voice ?? 0; } catch (_) {} }
+  arp.bpm = d.bpm ?? arp.bpm; if (d.filter) Synth.setFilter(d.filter.x, d.filter.y); arp.mode = d.pulse ?? arp.mode; Synth.voice = d.voice ?? 0;
+  if (d.mix) Object.assign(Synth.mix, d.mix); state.oct = d.oct ?? 0; state.inv = d.inv ?? 0; } catch (_) {} }
 function progPos(){ const tot = totalBars(); if (!tot) return 0; return ((Synth.now - prog.t0) / barDur()) % tot; }
 
 Scene.prog(() => {
@@ -1020,7 +1122,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 /* keyboard: A–J wake neurons, hold 1–8 to blend everything */
 const LETTERS = 'asdfghj', BEND_KEYS = '1234567890-=', sheet = $('sheet');
 addEventListener('keydown', e => {
-  if (e.key === 'Escape'){ if (prog.edit != null) exitEdit(); confirmEl.classList.remove('open'); midiSheet.classList.remove('open'); return closeSheet(); }
+  if (e.key === 'Escape'){ closeChamber(); if (prog.edit != null) exitEdit(); confirmEl.classList.remove('open'); midiSheet.classList.remove('open'); return closeSheet(); }
   if (e.key === ' ' && Synth.ready){ e.preventDefault(); setPlaying(!prog.playing); return; }
   if (e.repeat || !Synth.ready || document.querySelector('.sheet.open:not(#start)')) return;
   const d = LETTERS.indexOf(e.key.toLowerCase());
@@ -1070,10 +1172,11 @@ function paintAll(){
   paintBeam();
 }
 
-$('bHeight').onclick = () => { state.oct = state.oct >= 2 ? -2 : state.oct + 1; paintAll(); };
-$('bSpread').onclick = () => { state.inv = (state.inv + 1) % 3; paintAll(); };
-$('bVoice').onclick  = () => { Synth.voice = (Synth.voice + 1) % Synth.COUNT; paintAll(); save(); };
-$('bPulse').onclick  = () => { [...held.keys()].forEach(release); prog.idx = -1; arp.mode = (arp.mode + 1) % PULSES.length; paintAll(); save(); };
+$('bHeight').onclick = () => openChamber('height');
+$('bSpread').onclick = () => openChamber('spread');
+$('bVoice').onclick  = () => openChamber('voice');
+$('bPulse').onclick  = () => openChamber('pulse');
+$('bMix').onclick    = () => openChamber('mix');
 /* tempo beam: stretch the light to speed up, shrink it to slow down */
 function paintBeam(){
   const f = (arp.bpm - BPM_MIN) / (BPM_MAX - BPM_MIN);
@@ -1087,20 +1190,10 @@ function setBpm(v){
   arp.bpm = v;
   if (prog.playing) prog.t0 = Synth.now - p * barDur();
   drum.next = 0;                        // re-lock the drums to the new pulse
-  paintBeam();
+  paintBeam(); Synth.syncTempo(arp.bpm); if (typeof chamberPaint === 'function') chamberPaint();
 }
 const beamBox = $('beamBox');
-let beamDrag = null;
-beamBox.addEventListener('pointerdown', e => {
-  e.preventDefault(); beamBox.setPointerCapture(e.pointerId);
-  beamDrag = { x0: e.clientX, b0: arp.bpm };
-});
-beamBox.addEventListener('pointermove', e => {
-  if (!beamDrag) return;
-  const track = beamBox.querySelector('.beamTrack').getBoundingClientRect().width * .9;
-  setBpm(beamDrag.b0 + (e.clientX - beamDrag.x0) / track * (BPM_MAX - BPM_MIN));
-});
-['pointerup','pointercancel'].forEach(t => beamBox.addEventListener(t, () => { if (beamDrag){ beamDrag = null; save(); } }));
+beamBox.addEventListener('click', () => openChamber('tempo'));
 beamBox.addEventListener('wheel', e => { e.preventDefault(); setBpm(arp.bpm - Math.sign(e.deltaY || -e.deltaX)); save(); }, { passive: false });
 
 /* drums: kick on every beat, hi-hat between, locked to whatever is playing (the string, or a held pulse) */
@@ -1270,15 +1363,165 @@ function paintFilter(){
   $('xy').style.setProperty('--fx', (x * 100) + '%'); dot.style.setProperty('--fy', y);
 }
 const xyBox = $('xyBox');
-let xyDrag = false;
-function xyAt(e){
-  const r = $('xy').getBoundingClientRect();
-  Synth.setFilter(((e.clientX - r.left) / r.width - .22) / .56, 1 - ((e.clientY - r.top) / r.height - .22) / .56); paintFilter();
+xyBox.addEventListener('click', () => openChamber('filter'));
+
+/* ===================== CHAMBERS: one full-screen space per feature ===================== */
+const chamberEl = $('chamber'), chIn = $('chIn');
+var chamberId = null, chamberPaint = null;
+function audition(ms = 520){
+  if (!Synth.ready || prog.playing) return;
+  const sm = Scene.soma(0); start('audition', 0, sm.x, sm.y, true, null); held.get('audition').seq = true;
+  clearTimeout(audition.t); audition.t = setTimeout(() => release('audition'), ms);
 }
-xyBox.addEventListener('pointerdown', e => { e.preventDefault(); xyBox.setPointerCapture(e.pointerId); xyDrag = true; xyAt(e); });
-xyBox.addEventListener('pointermove', e => { if (xyDrag) xyAt(e); });
-['pointerup','pointercancel'].forEach(t => xyBox.addEventListener(t, () => { if (xyDrag){ xyDrag = false; save(); } }));
-xyBox.addEventListener('dblclick', () => { Synth.setFilter(1, .12); paintFilter(); save(); });
+function closeChamber(){ if (held.has('audition')) release('audition'); chamberEl.classList.remove('open'); chamberId = null; chamberPaint = null; }
+function openChamber(id){ chamberId = id; buildChamber(); chamberEl.classList.add('open'); }
+function buildChamber(){ chIn.innerHTML = ''; chamberPaint = null; CHAMBERS[chamberId](); if (chamberPaint) chamberPaint(); }
+$('chClose').onclick = closeChamber;
+chamberEl.addEventListener('click', e => { if (e.target === chamberEl || e.target === chIn) closeChamber(); });
+
+const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
+const word = w => el('chWord', w);
+function cell(art, on, pick, style = ''){
+  const b = document.createElement('button'); b.className = 'cell' + (on ? ' on' : ''); b.innerHTML = art;
+  if (style) b.style.cssText = style;
+  b.onclick = e => { e.stopPropagation(); pick(); };
+  return b;
+}
+const svg = inner => `<svg viewBox="0 0 24 24">${inner}</svg>`;
+const blips = (pts, delays, dur, r = 2.2) => pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${r}" class="lit blip" style="--d:${dur}s;animation-delay:${delays[i]}s"/>`).join('');
+function drag(target, fn, done){
+  target.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); target.setPointerCapture(e.pointerId); target._d = true; fn(e, true); });
+  target.addEventListener('pointermove', e => { if (target._d) fn(e, false); });
+  ['pointerup','pointercancel'].forEach(t => target.addEventListener(t, () => { if (target._d){ target._d = false; done && done(); save(); } }));
+  target.addEventListener('click', e => e.stopPropagation());
+}
+
+const PULSE_ART = [
+  svg('<rect x="3" y="10.5" width="18" height="3" rx="1.5" class="lit" style="animation:breathe2 2.6s ease-in-out infinite;transform-origin:12px 12px"/>'),
+  svg([5, 9.5, 14, 18.5].map((x, i) => `<rect x="${x}" y="${4 + i * 1.6}" width="1.8" height="13" rx=".9" class="lit blip" style="--d:1.5s;animation-delay:${i * .07}s"/>`).join('')),
+  svg(blips([[2,20],[6,16.5],[10,13],[14,9.5],[18,6],[22,2.5]], [0,.18,.36,.54,.72,.9], 1.1)),
+  svg(blips([[2,2.5],[6,6],[10,9.5],[14,13],[18,16.5],[22,20]], [0,.18,.36,.54,.72,.9], 1.1)),
+  svg(blips([[2,19],[7,12],[12,5],[17,12],[22,19]], [0,.2,.4,.6,.8], 1.6)),
+  svg(blips([[4,7],[10,17],[14,4],[20,13],[7,14],[18,20],[12,10]], [0,.53,.21,.87,.38,.66,1.02], 1.2, 1.9)),
+];
+const VOICE_ART = [
+  '<div class="neb"></div>',
+  svg('<g class="spinSlow"><path class="ln" d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3L5.3 18.7" opacity=".85"/><path class="ln" d="M12 6l1.6 4.4L18 12l-4.4 1.6L12 18l-1.6-4.4L6 12l4.4-1.6z"/></g><circle cx="12" cy="12" r="1.6" class="lit"/>'),
+  svg('<circle cx="12" cy="12" r="2.1" class="lit"/><g class="sparkRays">' + [...Array(9)].map((_, k) => { const a = k / 9 * 6.283; return `<path class="ln" d="M${12 + Math.cos(a) * 5} ${12 + Math.sin(a) * 5}L${12 + Math.cos(a) * 10.5} ${12 + Math.sin(a) * 10.5}"/>`; }).join('') + '</g>'),
+  svg('<path class="ln" d="M9.5 5L16 17H3z"/><g class="shimmer"><path d="M12.6 11.2L23 7" stroke="#62e6d6" stroke-width="1.4" style="filter:drop-shadow(0 0 3px #62e6d6)"/><path d="M12.8 11.6L23 11.6" stroke="#a58cff" stroke-width="1.4" style="filter:drop-shadow(0 0 3px #a58cff)"/><path d="M12.6 12L23 16" stroke="#ff8fd0" stroke-width="1.4" style="filter:drop-shadow(0 0 3px #ff8fd0)"/></g><path d="M1 11.2L8.4 11.2" stroke="#fff" stroke-width="1.2" opacity=".8"/>'),
+];
+const SPREAD_ART = inv => svg([0, 1, 2].map(i => {
+  const lifted = i < inv, y = lifted ? 4 + i * 3 : 20 - i * 4.5;
+  return `<circle cx="${6 + i * 6}" cy="${y}" r="${lifted ? 2.6 : 2.3}" class="lit"${lifted ? ' style="fill:#bffff6;filter:drop-shadow(0 0 4px #62e6d6)"' : ''}/>`;
+}).join('') + '<path d="M3 22h18" stroke="rgba(190,205,255,.18)" stroke-width="1"/>');
+
+const MIX_ROWS = [
+  { k: 'drums',  c: '255,214,160', art: svg('<circle cx="9" cy="14" r="3.6" class="lit blip" style="--d:.9s"/><circle cx="17" cy="8" r="1.8" class="lit blip" style="--d:.9s;animation-delay:.45s"/>') },
+  { k: 'synth',  c: '98,230,214',  art: svg('<path class="ln" d="M12 12L4 6M12 12l8-5M12 12l-7 8M12 12l7 8M12 12V2.5M4 6L2 8M20 7l2 1.5" opacity=".8"/><circle cx="12" cy="12" r="2.6" class="lit"/>') },
+  { k: 'reverb', c: '165,140,255', art: svg('<circle cx="12" cy="12" r="3.5" class="ln"/><circle cx="12" cy="12" r="7" class="ln" opacity=".5" style="animation:breathe2 3s ease-in-out infinite;transform-origin:12px 12px"/><circle cx="12" cy="12" r="10.5" class="ln" opacity=".22" style="animation:breathe2 3s ease-in-out -1s infinite;transform-origin:12px 12px"/>') },
+  { k: 'delay',  c: '120,170,255', art: svg([[4,12,2.8],[10,12,2.1],[15.5,12,1.5],[20.5,12,1]].map(([x, y, r], i) => `<circle cx="${x}" cy="${y}" r="${r}" class="lit blip" style="--d:1.4s;animation-delay:${i * .22}s"/>`).join('')) },
+  { k: 'fb',     c: '255,140,210', art: svg('<g class="spinSlow"><path class="ln" d="M12 12a1.6 1.6 0 1 1 1.6 1.6a3.6 3.6 0 1 1-3.6-3.6a5.8 5.8 0 1 1 5.8 5.8a8 8 0 1 1-8-8"/></g>') },
+];
+const DIVS = [.5, .75, 1];
+
+const CHAMBERS = {
+  height(){
+    chIn.append(word('height'));
+    const col = el('heights');
+    [2, 1, 0, -1, -2].forEach(o => col.append(cell(
+      svg(`<circle cx="12" cy="12" r="${1.6 + (2 - o) * .9}" class="lit" style="opacity:${.45 + (o + 2) * .14}"/>`),
+      o === state.oct, () => { state.oct = o; paintAll(); save(); audition(); buildChamber(); },
+      `--s:${56 + (2 - o) * 14}px;--tilt:${o * 16}deg`)));
+    chIn.append(col);
+  },
+  spread(){
+    chIn.append(word('spread'));
+    const row = el('cells');
+    [0, 1, 2].forEach(i => row.append(cell(SPREAD_ART(i), i === state.inv, () => { state.inv = i; paintAll(); save(); audition(); buildChamber(); }, `--tilt:${i * 30 - 30}deg`)));
+    chIn.append(row);
+  },
+  voice(){
+    chIn.append(word('voice'));
+    const row = el('cells');
+    VOICE_ART.forEach((art, i) => row.append(cell(art, i === Synth.voice, () => { Synth.voice = i; paintAll(); save(); audition(900); buildChamber(); }, `--tilt:${i * 25 - 30}deg`)));
+    chIn.append(row);
+  },
+  pulse(){
+    chIn.append(word('pulse'));
+    const row = el('cells');
+    PULSE_ART.forEach((art, i) => row.append(cell(art, i === arp.mode, () => {
+      [...held.keys()].forEach(id => release(id, true)); prog.idx = -1; arp.mode = i; paintAll(); save(); buildChamber();
+    }, `--s:108px;--tilt:${i * 18 - 40}deg`)));
+    chIn.append(row);
+  },
+  filter(){
+    chIn.append(word('filter'));
+    const pad = el('bigXY', '<div class="star" id="cStar"><i></i><i style="animation-delay:-.8s"></i></div>');
+    chIn.append(pad);
+    chamberPaint = () => {
+      const { x, y } = Synth.filt, st = $('cStar'); if (!st) return;
+      st.style.left = (14 + x * 72) + '%'; st.style.top = (86 - y * 72) + '%';
+      pad.style.setProperty('--fx', (14 + x * 72) + '%'); st.style.setProperty('--fy', y);
+    };
+    drag(pad, (e, first) => {
+      const r = pad.getBoundingClientRect();
+      Synth.setFilter(((e.clientX - r.left) / r.width - .14) / .72, 1 - ((e.clientY - r.top) / r.height - .14) / .72);
+      paintFilter(); chamberPaint();
+      if (first && !held.size && Synth.ready && !prog.playing){ const sm = Scene.soma(0); start('audition', 0, sm.x, sm.y, true, null); held.get('audition').seq = true; }
+    }, () => { if (held.has('audition')) release('audition'); });
+  },
+  tempo(){
+    chIn.append(word('tempo'));
+    const beam = el('bigBeam', '<div class="bb" id="cBeam"></div><div class="beats">' + '<i></i>'.repeat(17) + '</div>');
+    const num = el('bbNum');
+    chIn.append(beam, num);
+    chamberPaint = () => {
+      const f = (arp.bpm - BPM_MIN) / (BPM_MAX - BPM_MIN), b = $('cBeam'); if (!b) return;
+      b.style.width = (6 + f * 94) + '%'; b.style.setProperty('--beat', (60 / arp.bpm) + 's');
+      num.textContent = arp.bpm;
+    };
+    drag(beam, e => { const r = beam.getBoundingClientRect(); setBpm(BPM_MIN + ((e.clientX - r.left) / r.width - .06) / .94 * (BPM_MAX - BPM_MIN)); });
+  },
+  mix(){
+    chIn.append(word('mix'));
+    const mixer = el('mixer');
+    const paints = [];
+    MIX_ROWS.forEach(row => {
+      const p = el('pillar'); p.style.setProperty('--c', row.c);
+      const track = el('track', '<div class="fill"></div><i class="cap"></i>');
+      const fill = track.querySelector('.fill'), cap = track.querySelector('.cap');
+      const paint = () => {
+        const v = Synth.mix[row.k], h = track.clientHeight - 12;
+        fill.style.height = (v * h) + 'px'; cap.style.top = (h + 6 - v * h) + 'px';
+        p.style.opacity = v < .02 ? .45 : 1;
+      };
+      paints.push(paint);
+      drag(track, e => { const r = track.getBoundingClientRect(); Synth.setMix(row.k, 1 - (e.clientY - r.top - 6) / (r.height - 12)); paint(); paintMixGlyph(); });
+      let before = Synth.mix[row.k] || .6;
+      const glyph = cell(row.art, false, () => {                 // tap the creature to silence / wake it
+        if (Synth.mix[row.k] > .02){ before = Synth.mix[row.k]; Synth.setMix(row.k, 0); } else Synth.setMix(row.k, before);
+        paint(); paintMixGlyph(); save();
+      });
+      glyph.insertAdjacentHTML('beforeend', `<span class="tip">${{ drums:'drums', synth:'synth', reverb:'space', delay:'echo', fb:'repeats' }[row.k]}</span>`);
+      p.append(track, glyph);
+      if (row.k === 'delay'){
+        const divs = el('divs');
+        DIVS.forEach(d => divs.append(cell(svg(`<circle cx="${12 - d * 7}" cy="12" r="2.6" class="lit"/><circle cx="${12 + d * 7}" cy="12" r="1.8" class="lit" style="opacity:.6"/>`),
+          Synth.mix.div === d, () => { Synth.setMix('div', d); save(); buildChamber(); })));
+        p.append(divs);
+      }
+      mixer.append(p);
+    });
+    chIn.append(mixer);
+    chamberPaint = () => paints.forEach(f => f());
+    requestAnimationFrame(chamberPaint);
+  },
+};
+
+function paintMixGlyph(){
+  const m = Synth.mix, keys = ['drums','synth','reverb','delay'];
+  $('gMix').innerHTML = keys.map((k, i) => { const h = 3 + m[k] * 16; return `<rect x="${3.5 + i * 5}" y="${21 - h}" width="2.4" height="${h}" rx="1.2" class="lit" style="opacity:${.35 + m[k] * .65}"/>`; }).join('');
+}
 
 $('startBtn').addEventListener('click', async () => { await Synth.init(); $('start').classList.add('gone'); });
 
@@ -1287,6 +1530,7 @@ paintAll();
 paintWeave();
 paintMidi();
 paintFilter();
+paintMixGlyph();
 </script>
 </body>
 </html>
