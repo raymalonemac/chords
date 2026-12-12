@@ -191,6 +191,15 @@ body.weaving #bClear{display:flex}
   opacity:0;transform:translateY(-6px);transition:opacity .3s,transform .3s;pointer-events:none}
 #toast.show{opacity:1;transform:none}
 #toast.bad{color:#ffb3bd;text-shadow:0 0 12px rgba(255,110,130,.9)}
+.cells.pulses{display:grid;grid-template-columns:repeat(7,80px);gap:40px 42px}
+.pulseCtl{display:flex;gap:56px;align-items:flex-start;margin-top:10px}
+.pgroup{display:flex;gap:14px;align-items:center;position:relative;padding-bottom:22px}
+.pgroup .cell::before{inset:-5px}
+.pword{position:absolute;left:50%;bottom:0;transform:translateX(-50%);font:500 9px/1 var(--mono);letter-spacing:.4em;color:rgba(200,215,255,.3);white-space:nowrap}
+.miniBeam{position:relative;width:170px;height:44px;display:flex;align-items:center;cursor:ew-resize;touch-action:none}
+.miniBeam::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(150,170,255,.12)}
+.mbLine{position:relative;height:2px;border-radius:2px;background:linear-gradient(90deg,rgba(var(--c),0),rgba(var(--c),.8) 30%,#fff);box-shadow:0 0 10px rgba(var(--c),.8)}
+.mbLine::after{content:"";position:absolute;right:-7px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#fff,rgba(var(--c),1) 45%,rgba(var(--c),.2) 70%,transparent 72%);box-shadow:0 0 14px rgba(var(--c),.9)}
 /* beat grid */
 .beatCv{display:block;touch-action:none}
 .beatRoom{display:flex;align-items:center;gap:30px}
@@ -1135,8 +1144,10 @@ const Scene = (() => {
 
 /* ===================== APP ===================== */
 const state = { key: 7, mode: 'major', oct: 0, inv: 0, keyMod: null };
-const PULSES = ['hold','strum','rise','fall','wave','scatter'];
-const arp = { mode: 0, bpm: 108, next: 0, step: 0 };
+const PULSES = ['hold','strum','rise','fall','wave','dip','converge','diverge','thumb','pinky','echo','stab','walk','scatter'];
+const RATES = [1, .5, 1 / 3, .25, 1 / 6, .125];                 // beats per pulse step: 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32
+const RATE_NAMES = ['quarters', 'eighths', 'eighth triplets', 'sixteenths', 'sixteenth triplets', 'thirty-seconds'];
+const arp = { mode: 0, bpm: 108, next: 0, step: 0, rate: 3, octs: 2, gate: .85, chance: 1, walk: 0 };
 const BPM_MIN = 60, BPM_MAX = 180;
 const drum = { next: 0, beat: 0, origin: 0, src: null, now: -1 };
 // a simple 16-step beat: kick, snare, hat. Starts as four-on-the-floor with off-beat hats.
@@ -1166,7 +1177,7 @@ Scene.sounding(() => {
 function start(id, deg, px, py, key, bead = null){
   release(id, true);
   if (!held.size){                       // first sound: start the pulse grid (on the string's grid when it plays)
-    const sd = 60 / arp.bpm / 4, o = prog.playing ? prog.t0 : (beat.solo && drum.src === 'solo' ? drum.origin : Synth.now + .03);
+    const sd = 60 / arp.bpm * RATES[arp.rate], o = prog.playing ? prog.t0 : (beat.solo && drum.src === 'solo' ? drum.origin : Synth.now + .03);
     arp.step = 0; drum.origin = o; arp.origin = o; arp.next = o + Math.max(0, Math.ceil((Synth.now + .01 - o) / sd)) * sd;
   }
   const h = { deg, px, py, bead, key, beads: beadsFor(deg), voices: new Map() };
@@ -1194,10 +1205,10 @@ const totalBars = () => prog.steps.reduce((a, s) => a + s.bars, 0);
 const barDur = () => 240 / arp.bpm;
 function stepRgb(s){ const c = Harmony.chord(state.key, state.mode, s.deg);
   return s.bead == null ? rgbOfPc(c.rootPc, c.quality) : beadsFor(s.deg)[s.bead]; }
-function save(){ try { localStorage.setItem('synapse', JSON.stringify({ rot: prog.rot, steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, bpm: arp.bpm, filter: Synth.filt, mix: Synth.mix, beat: { grid: beat.grid, swing: beat.swing, lv: Synth.drumLv }, oct: state.oct, inv: state.inv, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
+function save(){ try { localStorage.setItem('synapse', JSON.stringify({ rot: prog.rot, steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, bpm: arp.bpm, filter: Synth.filt, mix: Synth.mix, beat: { grid: beat.grid, swing: beat.swing, lv: Synth.drumLv }, oct: state.oct, inv: state.inv, pulse: arp.mode, arpx: { rate: arp.rate, octs: arp.octs, gate: arp.gate, chance: arp.chance }, voice: Synth.voice })); } catch (_) {} }
 function load(){ try { const d = JSON.parse(localStorage.getItem('synapse') || 'null'); if (!d) return;
   prog.steps = d.steps || []; prog.rot = d.rot || 0; state.key = d.key ?? state.key; state.mode = d.mode || state.mode;
-  arp.bpm = d.bpm ?? arp.bpm; if (d.filter) Synth.setFilter(d.filter.x, d.filter.y); arp.mode = d.pulse ?? arp.mode; Synth.voice = d.voice ?? 0;
+  arp.bpm = d.bpm ?? arp.bpm; if (d.filter) Synth.setFilter(d.filter.x, d.filter.y); arp.mode = Math.min(PULSES.length - 1, d.pulse ?? arp.mode); Synth.voice = d.voice ?? 0; if (d.arpx) Object.assign(arp, d.arpx);
   if (d.mix) Object.assign(Synth.mix, d.mix); if (d.beat){ beat.grid = d.beat.grid; beat.swing = d.beat.swing || 0; if (d.beat.lv) Object.assign(Synth.drumLv, d.beat.lv); } state.oct = d.oct ?? 0; state.inv = d.inv ?? 0; } catch (_) {} }
 function progPos(){ const tot = totalBars(); if (!tot) return 0; return ((Synth.now - prog.t0) / barDur()) % tot; }
 
@@ -1270,31 +1281,51 @@ function release(id, silent){
 }
 
 /* rhythm engine: look-ahead scheduler on the audio clock */
-function pattern(n){
-  const p = n.concat(n.map(x => x + 12));
-  switch (PULSES[arp.mode]){
+function pattern(n, mode = arp.mode, octs = arp.octs){
+  let p = []; for (let o = 0; o < octs; o++) p = p.concat(n.map(x => x + 12 * o));
+  const L = p.length, conv = () => { const o = []; let i = 0, j = L - 1; while (i <= j){ o.push(p[i]); if (i !== j) o.push(p[j]); i++; j--; } return o; };
+  switch (PULSES[mode]){
     case 'rise': return p;
     case 'fall': return p.slice().reverse();
-    case 'wave': return p.concat(p.slice(1, -1).reverse());
+    case 'wave': return L > 2 ? p.concat(p.slice(1, -1).reverse()) : p;
+    case 'dip': { const r = p.slice().reverse(); return L > 2 ? r.concat(r.slice(1, -1).reverse()) : r; }
+    case 'converge': return conv();
+    case 'diverge': return conv().reverse();
+    case 'thumb': { const o = []; for (let i = 1; i < L; i++) o.push(p[0], p[i]); return o.length ? o : p; }
+    case 'pinky': { const o = []; for (let i = 0; i < L - 1; i++) o.push(p[i], p[L - 1]); return o.length ? o : p; }
+    case 'echo': return p.flatMap(x => [x, x]);
     default: return p;
   }
 }
+// the notes one pulse step plays (most patterns: one; stab: the whole chord)
+function stepNotes(seq, k, chord, mode, st){
+  switch (PULSES[mode]){
+    case 'scatter': return [seq[(Math.random() * seq.length) | 0]];
+    case 'walk': st.walk = Math.max(0, Math.min(seq.length - 1, (st.walk || 0) + (Math.random() < .5 ? -1 : 1))); return [seq[st.walk]];
+    case 'stab': return chord;
+    default: return [seq[k % seq.length]];
+  }
+}
+const swingFor = (r, k) => (r === .25 || r === .5) && k % 2 ? beat.swing * r * .5 : 0;   // swing straight rates only
 setInterval(() => {
   if (!Synth.ready || !arpOn() || !held.size) return;
-  const now = Synth.now, dur = 60 / arp.bpm / 4;
+  const now = Synth.now, r = RATES[arp.rate], dur = 60 / arp.bpm * r;
   if (arp.next < now) arp.next = now + .03;
   while (arp.next < now + .12){
     const owner = new Map();
     held.forEach(h => h.pitches.forEach(m => owner.set(m, h.deg)));
     const pitches = [...owner.keys()].sort((a, b) => a - b);
     if (!pitches.length) break;
-    const seq = pattern(pitches);
-    const m = PULSES[arp.mode] === 'scatter' ? seq[(Math.random() * seq.length) | 0] : seq[arp.step % seq.length];
-    const base = m > pitches[pitches.length - 1] ? m - 12 : m;
-    const deg = owner.get(base) ?? owner.get(pitches[0]);
-    const at = arp.next + swingAt(arp.next, arp.origin ?? arp.next, dur);   // pulses swing with the beat
-    Synth.blip(m, .62, at, dur * .85);
-    setTimeout(() => Scene.step(deg, base, rgbOfPc(m % 12)), Math.max(0, (at - now) * 1000));
+    const k = Math.round((arp.next - (arp.origin ?? arp.next)) / dur);
+    const at = arp.next + swingFor(r, k) * 60 / arp.bpm;              // pulses swing with the beat
+    if (Math.random() < arp.chance){
+      const notes = stepNotes(pattern(pitches), arp.step, pitches, arp.mode, arp), vel = notes.length > 1 ? .4 : .62;
+      notes.forEach(m => {
+        Synth.blip(m, vel, at, Math.max(.02, dur * arp.gate));
+        const base = ((m - pitches[0]) % 12 + 12) % 12 + pitches[0], deg = owner.get(base) ?? owner.get(m) ?? owner.get(pitches[0]);
+        setTimeout(() => Scene.step(deg, m, rgbOfPc(m % 12)), Math.max(0, (at - now) * 1000));
+      });
+    }
     arp.step++; arp.next += dur;
   }
 }, 25);
@@ -1423,6 +1454,14 @@ const VOICE_GLYPHS = [
   '<path class="stroke" d="M2 18L8 6v12l6-12v12l6-12v12"/>',
 ];
 VOICE_ICONS.forEach(ic => VOICE_GLYPHS.push(ic.replace(/class="ln"/g, 'class="stroke"').replace(/ blip"/g, '"')));
+function patternDots(mode){                       // where each step of a pattern lands, for drawing
+  const name = PULSES[mode];
+  if (name === 'scatter') return [[4,7],[10,17],[14,4],[20,13],[7,14],[18,20],[12,10]].map(([x, y]) => [[x, y]]);
+  if (name === 'walk') return [2,3,2,1,2,3,4,3].map((v, i) => [[2 + i * 20 / 7, 21 - v * 4.2]]);
+  if (name === 'stab') return [0,1,2,3].map(i => [6, 12, 18].map(y => [3 + i * 6, y]));
+  const seq = pattern([0, 1, 2], mode, 2).slice(0, 8), ranks = [...new Set(pattern([0, 1, 2], 2, 2))].sort((x, y) => x - y);
+  return seq.map((v, i) => [[2 + i * 20 / Math.max(1, seq.length - 1), 21 - ranks.indexOf(v) / (ranks.length - 1) * 18]]);
+}
 const PULSE_GLYPHS = {
   hold:    () => '<rect x="3" y="10" width="18" height="4" rx="2" class="lit"/>',
   strum:   () => [5,9,13,17].map((x, i) => `<rect x="${x}" y="${5 + i * 1.5}" width="2" height="${12}" rx="1" class="${i ? 'off' : 'lit'}"/>`).join('').replace(/class="off"/g, 'class="lit" opacity=".55"'),
@@ -1431,6 +1470,8 @@ const PULSE_GLYPHS = {
   wave:    () => [[2,18],[7,11],[12,5],[17,11],[22,18]].map(([x, y]) => dot(x, y, 2, 1)).join(''),
   scatter: () => [[4,7],[10,17],[14,4],[20,13],[7,13],[18,20]].map(([x, y]) => dot(x, y, 1.8, 1)).join(''),
 };
+PULSES.forEach((nm, i) => { if (!PULSE_GLYPHS[nm]) PULSE_GLYPHS[nm] = () => patternDots(i).flat().map(([x, y]) => dot(x, y, 1.6, 1)).join(''); });
+
 
 function paintAll(){
   const keyRgb = rgbOfPc(state.key, state.mode === 'major' ? 'maj' : 'min');
@@ -1578,11 +1619,11 @@ function buildMidiFile(){
     if (!arpOn()){
       v.notes.forEach((m, i) => note(chords, ch, m, at + (arp.mode === 1 ? .1 * (i + 1) : 0), at + len, 100));
     } else {
-      const seq = pattern(v.notes);
-      for (let k = 0; k * .25 < len - 1e-6; k++){
-        const m = PULSES[arp.mode] === 'scatter' ? seq[(Math.random() * seq.length) | 0] : seq[k % seq.length];
-        const sw = (Math.round((at + k * .25) / .25) % 2) ? beat.swing * .125 : 0;
-        note(chords, ch, m, at + k * .25 + sw, at + k * .25 + sw + .21, 92);
+      const seq = pattern(v.notes), r = RATES[arp.rate], st = { walk: 0 };
+      for (let k = 0; k * r < len - 1e-6; k++){
+        if (Math.random() >= arp.chance) continue;
+        const t0 = at + k * r + swingFor(r, Math.round((at + k * r) / r));
+        stepNotes(seq, k, v.notes, arp.mode, st).forEach(m => note(chords, ch, m, t0, t0 + Math.max(.03, r * arp.gate), 92));
       }
     }
     at += len;
@@ -1784,6 +1825,12 @@ const PULSE_ART = [
   svg(blips([[2,19],[7,12],[12,5],[17,12],[22,19]], [0,.2,.4,.6,.8], 1.6)),
   svg(blips([[4,7],[10,17],[14,4],[20,13],[7,14],[18,20],[12,10]], [0,.53,.21,.87,.38,.66,1.02], 1.2, 1.9)),
 ];
+// every pattern draws itself: its dots light up in the order it plays
+PULSE_ART.length = 2;
+for (let i = 2; i < PULSES.length; i++){
+  const steps = patternDots(i), d = .16, dur = steps.length * d + .5;
+  PULSE_ART.push(svg(steps.map((pts, k) => pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.9" class="lit blip" style="--d:${dur}s;animation-delay:${(PULSES[i] === 'scatter' ? [0,.53,.21,.87,.38,.66,1.02][k] : k * d)}s"/>`).join('')).join('')));
+}
 const VOICE_ART = [
   '<div class="neb"></div>',
   svg('<g class="spinSlow"><path class="ln" d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3L5.3 18.7" opacity=".85"/><path class="ln" d="M12 6l1.6 4.4L18 12l-4.4 1.6L12 18l-1.6-4.4L6 12l4.4-1.6z"/></g><circle cx="12" cy="12" r="1.6" class="lit"/>'),
@@ -1834,11 +1881,37 @@ const CHAMBERS = {
   },
   pulse(){
     chIn.append(word('pulse'));
-    const row = el('cells');
-    PULSE_ART.forEach((art, i) => row.append(cell(art, i === arp.mode, () => {
-      [...held.keys()].forEach(id => release(id, true)); prog.idx = -1; arp.mode = i; paintAll(); save(); buildChamber(); previewPulse(i);
-    }, `--s:108px;--tilt:${i * 18 - 40}deg`)));
+    const row = el('cells pulses');
+    PULSE_ART.forEach((art, i) => {
+      const c = cell(art, i === arp.mode, () => {
+        [...held.keys()].forEach(id => release(id, true)); prog.idx = -1; arp.mode = i; paintAll(); save();
+        row.querySelectorAll(':scope > .cell').forEach((x, j) => x.classList.toggle('on', j === i)); previewPulse(i);
+      }, `--s:80px;--tilt:${(i * 29) % 80 - 40}deg`);
+      c.insertAdjacentHTML('beforeend', `<span class="tip">${PULSES[i]}</span>`);
+      row.append(c);
+    });
     chIn.append(row);
+
+    // shape of the pulse: rate, octaves, gate, chance
+    const ctl = el('pulseCtl');
+    const group = (name, items) => { const g = el('pgroup'); g.append(...items); g.insertAdjacentHTML('beforeend', `<span class="pword">${name}</span>`); return g; };
+    const rateArt = i => {
+      const n = [1, 2, 3, 4, 6, 8][i], trip = i === 2 || i === 4;
+      return svg([...Array(n)].map((_, k) => { const x = n === 1 ? 12 : 4 + k * 16 / (n - 1), y = trip ? 12 + (k % 3 - 1) * 3 : 12; return `<circle cx="${x}" cy="${y}" r="${n > 6 ? 1.3 : 1.8}" class="lit"/>`; }).join(''));
+    };
+    const rates = RATES.map((_, i) => { const c = cell(rateArt(i), i === arp.rate, () => { arp.rate = i; save(); rates.forEach((x, j) => x.classList.toggle('on', j === i)); previewPulse(arp.mode); }, '--s:44px');
+      c.insertAdjacentHTML('beforeend', `<span class="tip">${RATE_NAMES[i]}</span>`); return c; });
+    const octs = [1, 2, 3, 4].map(o => { const c = cell(svg([...Array(o)].map((_, k) => `<circle cx="12" cy="12" r="${3 + k * 2.6}" class="ln" opacity="${1 - k * .18}"/>`).join('')), o === arp.octs,
+      () => { arp.octs = o; save(); octs.forEach((x, j) => x.classList.toggle('on', j + 1 === o)); previewPulse(arp.mode); }, '--s:44px');
+      c.insertAdjacentHTML('beforeend', `<span class="tip">${o} octave${o > 1 ? 's' : ''}</span>`); return c; });
+    const beam = (key, min, max, colour) => {
+      const b = el('miniBeam', `<div class="mbLine" style="--c:${colour}"></div>`), line = b.firstChild;
+      const paint = () => { line.style.width = (6 + (arp[key] - min) / (max - min) * 94) + '%'; };
+      drag(b, e => { const r = b.getBoundingClientRect(); arp[key] = Math.max(min, Math.min(max, min + ((e.clientX - r.left) / r.width - .06) / .94 * (max - min))); paint(); });
+      paint(); return b;
+    };
+    ctl.append(group('rate', rates), group('octaves', octs), group('gate', [beam('gate', .08, 1, '120,235,220')]), group('chance', [beam('chance', .1, 1, '165,140,255')]));
+    chIn.append(ctl);
   },
   filter(){
     chIn.append(word('filter'));
@@ -2105,16 +2178,16 @@ function previewPulse(mode){
   if (!Synth.ready || prog.playing) return;
   const now = Synth.now; if (now < previewEnd) return;
   const c = Harmony.chord(state.key, state.mode, 0), v = Harmony.voice(c, state.oct, state.inv);
-  const t0 = now + .05, sd = 60 / arp.bpm / 4, name = PULSES[mode], rgb = rgbOfPc(c.rootPc, c.quality);
-  previewEnd = t0 + sd * 16;
-  Synth.note(v.bass, .4, t0).stop(t0 + sd * 16);
-  if (mode < 2) v.notes.forEach((n, i) => Synth.blip(n, .7, t0 + (mode === 1 ? .05 * (i + 1) : 0), sd * 15));
+  const beatS = 60 / arp.bpm, bar = beatS * 4, t0 = now + .05, r = RATES[arp.rate];
+  previewEnd = t0 + bar;
+  Synth.note(v.bass, .4, t0).stop(t0 + bar);
+  if (mode < 2) v.notes.forEach((n, i) => Synth.blip(n, .7, t0 + (mode === 1 ? .05 * (i + 1) : 0), bar * .95));
   else {
-    const keep = arp.mode; arp.mode = mode; const seq = pattern(v.notes); arp.mode = keep;
-    for (let k = 0; k < 16; k++){
-      const m = name === 'scatter' ? seq[(Math.random() * seq.length) | 0] : seq[k % seq.length], at = t0 + k * sd + (k % 2 ? swingDelay(sd) : 0);
-      Synth.blip(m, .62, at, sd * .85);
-      setTimeout(() => Scene.step(0, m, rgbOfPc(m % 12)), (at - now) * 1000);
+    const seq = pattern(v.notes, mode), st = { walk: 0 };
+    for (let k = 0; k * r < 4 - 1e-6; k++){
+      if (Math.random() >= arp.chance) continue;
+      const at = t0 + (k * r + swingFor(r, k)) * beatS, notes = stepNotes(seq, k, v.notes, mode, st);
+      notes.forEach(m => { Synth.blip(m, notes.length > 1 ? .4 : .62, at, Math.max(.02, r * beatS * arp.gate)); setTimeout(() => Scene.step(0, m, rgbOfPc(m % 12)), (at - now) * 1000); });
     }
   }
   Scene.fire(0);
