@@ -69,6 +69,13 @@ body.weaving #bClear{display:flex}
 .beam{position:relative;height:3px;border-radius:3px;background:linear-gradient(90deg,rgba(98,230,214,.25),#dff8ff);
   box-shadow:0 0 10px rgba(140,220,255,.75),0 0 22px rgba(120,160,255,.45);animation:tick var(--beat,.55s) ease-out infinite}
 .beam::after{content:"";position:absolute;right:-5px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 12px #bfe9ff,0 0 3px #fff}
+.xyBox{width:78px;height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:crosshair;touch-action:none;border-radius:14px}
+.xyBox:hover{background:rgba(160,175,255,.06)}
+.xy{position:relative;width:56px;height:30px;border-radius:7px;border:1px solid var(--line);background:linear-gradient(90deg,rgba(80,60,180,.18),rgba(98,230,214,.12));overflow:hidden}
+.xy::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent var(--fx,100%),rgba(4,5,12,.55) var(--fx,100%))}
+.xy i{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;
+  box-shadow:0 0 calc(6px + var(--fy,0) * 16px) rgba(160,230,255,.95),0 0 3px #fff}
+.xyBox small{font:500 8px/1 var(--mono);letter-spacing:.18em;color:var(--faint)}
 .beamBox small{font:500 8px/1 var(--mono);letter-spacing:.18em;color:var(--faint);text-align:center}
 @keyframes tick{0%{opacity:1;filter:brightness(1.6)}70%,100%{opacity:.5;filter:brightness(1)}}
 .sep{width:1px;margin:16px 2px;background:var(--line)}
@@ -142,6 +149,7 @@ body.weaving #bClear{display:flex}
   <button class="ib" id="bVoice"><svg viewBox="0 0 24 24" id="gVoice"></svg><small>voice</small></button>
   <div class="sep"></div>
   <button class="ib" id="bPulse"><svg viewBox="0 0 24 24" id="gPulse"></svg><small>pulse</small></button>
+  <div class="xyBox" id="xyBox" aria-label="Filter: left/right cutoff, up/down resonance"><div class="xy" id="xy"><i id="xyDot"></i></div><small>filter</small></div>
   <div class="beamBox" id="beamBox" aria-label="Tempo: drag to stretch"><div class="beamTrack"><div class="beam" id="beam"></div></div><small>tempo</small></div>
 </nav>
 
@@ -238,7 +246,19 @@ function midiHit(note, vel, t){
 function midiPanic(){ if (!Midi.out) return; mSend([0xB0 | Midi.ch, 123, 0]); mSend([0xB0 | Midi.ch, 120, 0]); mSend([0xB9, 123, 0]); }
 
 const Synth = (() => {
-  let ctx, bus, dry, noise, current = 0;
+  let ctx, bus, dry, noise, lpf, lpfNode, current = 0;
+  const filt = { x: 1, y: .12 };
+  const cutoffHz = x => 70 * Math.pow(18000 / 70, x);          // exponential sweep, 70 Hz .. 18 kHz
+  const resQ = y => .7 + y * y * 19;                            // .7 .. ~20
+  // the filter is created after the buses, so they connect through a junction node made first
+  const lpfIn = () => { if (!lpfNode){ lpfNode = ctx.createGain(); } return lpfNode; };
+  function setFilter(x, y){
+    filt.x = Math.max(0, Math.min(1, x)); filt.y = Math.max(0, Math.min(1, y));
+    if (!lpf) return;
+    const t = ctx.currentTime;
+    lpf.frequency.setTargetAtTime(cutoffHz(filt.x), t, .03);
+    lpf.Q.setTargetAtTime(resQ(filt.y), t, .03);
+  }
   const COUNT = 4;
 
   function impulse(sec, decay){
@@ -255,10 +275,14 @@ const Synth = (() => {
     const send = ctx.createGain(); send.gain.value = .42;
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
     const verb = ctx.createConvolver(); verb.buffer = impulse(3.4, 2.8);
-    bus.connect(comp); bus.connect(send); send.connect(hp); hp.connect(verb); verb.connect(comp);
-    dry = ctx.createGain(); dry.gain.value = .8; dry.connect(comp);
+    bus.connect(lpfIn()); bus.connect(send); send.connect(hp); hp.connect(verb); verb.connect(lpfIn());
+    dry = ctx.createGain(); dry.gain.value = .8; dry.connect(lpfIn());
     const hatSend = ctx.createGain(); hatSend.gain.value = .12; dry.connect(hatSend); hatSend.connect(hp);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass';
+    lpf.frequency.value = cutoffHz(filt.x); lpf.Q.value = resQ(filt.y);
+    const trim = ctx.createGain(); trim.gain.value = 1;
+    lpfIn().connect(lpf); lpf.connect(trim); trim.connect(comp);
     comp.connect(ctx.destination);
     audioNow = () => ctx.currentTime;
     await ctx.resume();
@@ -329,14 +353,14 @@ const Synth = (() => {
     c.connect(cf); cf.connect(ca); ca.connect(dry); c.start(t); c.stop(t + .02);
   }
   function hat(t){
-    midiHit(42, .75, t);
+    midiHit(42, .95, t);
     if (!Midi.inside && Midi.out) return;
     const n = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), bp = ctx.createBiquadFilter(), a = ctx.createGain();
     n.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 7000; bp.type = 'bandpass'; bp.frequency.value = 10000; bp.Q.value = .8;
-    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.32, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.64, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
     n.connect(hp); hp.connect(bp); bp.connect(a); a.connect(dry); n.start(t); n.stop(t + .09);
   }
-  return { init, note, blip, kick, hat, COUNT,
+  return { init, note, blip, kick, hat, setFilter, filt, COUNT,
     get now(){ return ctx ? ctx.currentTime : 0; },
     get ready(){ return !!ctx; },
     get voice(){ return current; }, set voice(i){ current = i; } };
@@ -770,10 +794,10 @@ const totalBars = () => prog.steps.reduce((a, s) => a + s.bars, 0);
 const barDur = () => 240 / arp.bpm;
 function stepRgb(s){ const c = Harmony.chord(state.key, state.mode, s.deg);
   return s.bead == null ? rgbOfPc(c.rootPc, c.quality) : beadsFor(s.deg)[s.bead]; }
-function save(){ try { localStorage.setItem('synapse', JSON.stringify({ steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, bpm: arp.bpm, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
+function save(){ try { localStorage.setItem('synapse', JSON.stringify({ steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, bpm: arp.bpm, filter: Synth.filt, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
 function load(){ try { const d = JSON.parse(localStorage.getItem('synapse') || 'null'); if (!d) return;
   prog.steps = d.steps || []; state.key = d.key ?? state.key; state.mode = d.mode || state.mode;
-  arp.bpm = d.bpm ?? arp.bpm; arp.mode = d.pulse ?? arp.mode; Synth.voice = d.voice ?? 0; } catch (_) {} }
+  arp.bpm = d.bpm ?? arp.bpm; if (d.filter) Synth.setFilter(d.filter.x, d.filter.y); arp.mode = d.pulse ?? arp.mode; Synth.voice = d.voice ?? 0; } catch (_) {} }
 function progPos(){ const tot = totalBars(); if (!tot) return 0; return ((Synth.now - prog.t0) / barDur()) % tot; }
 
 Scene.prog(() => {
@@ -995,21 +1019,21 @@ beamBox.addEventListener('pointermove', e => {
 ['pointerup','pointercancel'].forEach(t => beamBox.addEventListener(t, () => { if (beamDrag){ beamDrag = null; save(); } }));
 beamBox.addEventListener('wheel', e => { e.preventDefault(); setBpm(arp.bpm - Math.sign(e.deltaY || -e.deltaX)); save(); }, { passive: false });
 
-/* drums: kick on 1, hi-hat on 3, locked to whatever is playing (the string, or a held pulse) */
+/* drums: kick on every beat, hi-hat between, locked to whatever is playing (the string, or a held pulse) */
 setInterval(() => {
   if (!Synth.ready) return;
   const src = prog.playing ? 'string' : (arpOn() && [...held.values()].some(h => !h.seq) ? 'live' : null);
   if (!src){ drum.src = null; return; }
-  const origin = src === 'string' ? prog.t0 : drum.origin, bd = 60 / arp.bpm, now = Synth.now;
+  const origin = src === 'string' ? prog.t0 : drum.origin, bd = 60 / arp.bpm / 2, now = Synth.now;   // eighth-note grid
   if (src !== drum.src || !drum.next || drum.next < now - .05){
     drum.src = src;
-    drum.beat = Math.max(0, Math.ceil((now - origin) / bd - 1e-6));
+    drum.beat = Math.max(0, Math.ceil((now - .1 - origin) / bd - 1e-6));   // a just-missed downbeat still lands
     drum.next = origin + drum.beat * bd;
   }
   while (drum.next < now + .12){
-    const at = drum.next, pos = drum.beat % 4, wait = Math.max(0, (at - now) * 1000);
-    Synth.kick(at, pos === 0 ? 1 : .82); setTimeout(() => Scene.kick(pos === 0 ? 1 : .55), wait);   // four on the floor
-    if (pos === 2){ Synth.hat(at);  setTimeout(Scene.hat, wait); }
+    const at = drum.next, pos = drum.beat % 8, wait = Math.max(0, (at - now) * 1000);
+    if (pos % 2 === 0){ Synth.kick(at, pos === 0 ? 1 : .82); setTimeout(() => Scene.kick(pos === 0 ? 1 : .55), wait); }  // kick on every beat
+    else { Synth.hat(at); setTimeout(Scene.hat, wait); }                                                                // hi-hat between kicks
     drum.beat++; drum.next += bd;
   }
 }, 25);
@@ -1097,12 +1121,30 @@ midiSheet.addEventListener('click', e => { if (e.target === midiSheet) midiSheet
 loadMidi();
 if (Midi.outId && Midi.supported && navigator.permissions) navigator.permissions.query({ name: 'midi' }).then(r => { if (r.state === 'granted') openMidi().then(paintMidi); }).catch(() => {});
 
+/* filter pad: x = cutoff, y = resonance (top = more) ; double-click opens it again */
+function paintFilter(){
+  const { x, y } = Synth.filt, dot = $('xyDot');
+  dot.style.left = (6 + x * 88) + '%'; dot.style.top = (88 - y * 76) + '%';
+  $('xy').style.setProperty('--fx', (x * 100) + '%'); dot.style.setProperty('--fy', y);
+}
+const xyBox = $('xyBox');
+let xyDrag = false;
+function xyAt(e){
+  const r = $('xy').getBoundingClientRect();
+  Synth.setFilter((e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height); paintFilter();
+}
+xyBox.addEventListener('pointerdown', e => { e.preventDefault(); xyBox.setPointerCapture(e.pointerId); xyDrag = true; xyAt(e); });
+xyBox.addEventListener('pointermove', e => { if (xyDrag) xyAt(e); });
+['pointerup','pointercancel'].forEach(t => xyBox.addEventListener(t, () => { if (xyDrag){ xyDrag = false; save(); } }));
+xyBox.addEventListener('dblclick', () => { Synth.setFilter(1, .12); paintFilter(); save(); });
+
 $('startBtn').addEventListener('click', async () => { await Synth.init(); $('start').classList.add('gone'); });
 
 load();
 paintAll();
 paintWeave();
 paintMidi();
+paintFilter();
 </script>
 </body>
 </html>
