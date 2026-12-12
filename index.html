@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#04050c">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Synapse</title>
 <style>
 :root{
@@ -20,7 +18,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#04050c;color:var(--in
 canvas#sky{position:fixed;inset:0;width:100%;height:100%;display:block}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 
-#top{position:fixed;top:max(14px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));pointer-events:none}
+#top{position:fixed;top:max(22px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));pointer-events:none}
 .brand{font:500 10.5px/1 var(--mono);letter-spacing:.46em;color:var(--dim);display:flex;align-items:center;gap:10px}
 .brand i{width:6px;height:6px;border-radius:50%;background:var(--key,var(--teal));box-shadow:0 0 10px var(--key,var(--teal));animation:beat 2.4s ease-in-out infinite}
 @keyframes beat{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
@@ -28,6 +26,19 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 #hint{position:fixed;left:0;right:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 84px);text-align:center;
   font:400 10.5px/1.4 var(--mono);letter-spacing:.22em;color:var(--faint);pointer-events:none;transition:opacity 1.2s}
 #hint.gone{opacity:0}
+#hint.weave{opacity:1}
+
+/* weave bar (top right) */
+#weavebar{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));display:flex;gap:2px;padding:4px;border-radius:16px;
+  background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+#weavebar .ib{width:42px;height:42px;gap:0}
+#weavebar .ib.on{color:var(--ink);background:rgba(160,175,255,.12)}
+#weavebar .ib.on svg{filter:drop-shadow(0 0 5px rgba(200,215,255,.9))}
+#bClear{display:none}
+body.weaving #bClear{display:flex}
+.danger{border-color:rgba(255,110,120,.5);color:#ffb3b8;background:rgba(90,20,30,.35)}
+.confirmTitle{font-weight:300;font-size:24px;letter-spacing:.02em;color:#ffb3b8}
+.row{display:flex;gap:12px}
 
 /* hud: glyphs only */
 #hud{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);
@@ -69,7 +80,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 #start{background:rgba(3,4,12,.55);opacity:1;pointer-events:auto}
 #start.gone{opacity:0;pointer-events:none;transition:opacity 1.2s}
 .logo{font-weight:200;font-size:clamp(34px,10vw,56px);letter-spacing:.32em;margin-right:-.32em}
-.how{max-width:290px;text-align:center;font-size:14px;line-height:1.6;color:var(--dim);margin:0}
+.keys{margin:-8px 0 0;font:400 10.5px/1.6 var(--mono);letter-spacing:.2em;color:var(--faint);text-align:center}
+.how{max-width:420px;text-align:center;font-size:14px;line-height:1.6;color:var(--dim);margin:0}
 </style>
 </head>
 <body>
@@ -77,6 +89,19 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 <canvas id="sky"></canvas>
 <div id="top"><div class="brand"><i></i>SYNAPSE</div></div>
 <div id="hint">touch a light · around it, colour bends</div>
+
+<nav id="weavebar">
+  <button class="ib" id="bWeave" aria-label="Weave"><svg viewBox="0 0 24 24"><path class="stroke" d="M3 14c0-7 18-7 18 0s-18 7-18 0"/><circle cx="12" cy="9" r="2.4" class="lit"/></svg></button>
+  <button class="ib" id="bPlay" aria-label="Play"><svg viewBox="0 0 24 24" id="gPlay"></svg></button>
+  <button class="ib" id="bClear" aria-label="Untie all"><svg viewBox="0 0 24 24"><path class="stroke" d="M6 6l12 12M18 6L6 18"/></svg></button>
+</nav>
+
+<div class="sheet" id="confirm">
+  <div class="sheetIn">
+    <div class="confirmTitle">Untie the whole string?</div>
+    <div class="row"><button class="pill" id="cCancel">Cancel</button><button class="pill danger" id="cOk">Untie</button></div>
+  </div>
+</div>
 
 <nav id="hud">
   <button class="ib" id="bKey"><span class="swatch" id="gKey"></span><small>colour</small></button>
@@ -101,6 +126,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
   <div class="sheetIn">
     <div class="logo">SYNAPSE</div>
     <p class="how">Seven neurons, each a different light. Touch anywhere near one to wake it. Its heart is pure; around it, like a clock, twelve directions bend the colour. Slide to drift between them.</p>
+    <p class="keys">A – J wake the lights · 1 – = bend them · space plays the string</p>
     <button class="pill" id="startBtn">Enter</button>
   </div>
 </div>
@@ -251,7 +277,8 @@ const Scene = (() => {
   const CAM = 3.2;
   let W, H, DPR, cx, cy, S, R0, SP;
   let cyw = 1, syw = 0, cpt = 1, spt = 0, _x = 0, _y = 0, _k = 1, _z = 0;
-  let nebula, last = 0, ambientT = 0, touchFn = () => [], soundFn = () => [];
+  let nebula, last = 0, ambientT = 0, touchFn = () => [], soundFn = () => [], progFn = () => null, RX = 1, RY = 1;
+  const knots = [];
   const neurons = [], stars = [], dust = [], pulses = [], sparks = [], links = [], rings = new Map(), glowCache = new Map();
   const rnd = (a, b) => a + Math.random() * (b - a);
   const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; };
@@ -301,9 +328,8 @@ const Scene = (() => {
   }
 
   function layout(){
-    const portrait = W < H;
-    // keep the ring well inside the screen so every neuron is easy to reach
-    const rx = (W * (portrait ? .29 : .3)) / S, ry = (H * (portrait ? .27 : .27)) / S;
+    // landscape stage: the ring spreads wide, the string loops around it
+    const rx = (W * .3) / S, ry = (H * .28) / S; RX = rx; RY = ry;
     neurons.forEach(n => {
       const a = n.slot * Math.PI * 2 / 7;
       n.p = [Math.sin(a) * rx, -Math.cos(a) * ry, .3 * Math.sin(a * 2 + .6)];
@@ -341,7 +367,7 @@ const Scene = (() => {
     W = innerWidth; H = innerHeight;
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    cx = W / 2; cy = H * (W < H ? .465 : .45);
+    cx = W / 2; cy = H * .45;
     S = Math.min(W, H) * .36;
     R0 = Math.max(26, Math.min(40, Math.min(W, H) * .07)); SP = Math.max(48, Math.min(80, Math.min(W, H) * .15));
     layout(); buildNebula();
@@ -382,6 +408,73 @@ const Scene = (() => {
     if (d < R0) return null;                                   // heart = plain
     const ang = Math.atan2(x - n.sx, -(y - n.sy));             // 0 at 12 o'clock, clockwise
     return ((Math.round(ang / (Math.PI / 6)) % 12) + 12) % 12;
+  }
+
+
+  /* ---- the progression string: a loop around the ring; past 8 bars it spirals inward ---- */
+  function strPoint(u, turns, t){
+    const th = u * turns * Math.PI * 2;
+    const rf = turns > 1 ? 1.24 - .1 * u * turns : 1.22;
+    return [Math.sin(th) * RX * rf, -Math.cos(th) * RY * rf,
+            .36 * Math.sin(th * 2 + .4) + (turns > 1 ? (u - .5) * .6 : 0) + .03 * Math.sin(t * .8 + th * 3)];
+  }
+  function drawString(t){
+    knots.length = 0;
+    const pr = progFn(); if (!pr) return;
+    const total = pr.steps.reduce((a, s) => a + s.bars, 0);
+    const turns = Math.max(1, total / 8);
+    const ghost = !pr.steps.length;
+    if (ghost){                                   // where the string will live
+      g.beginPath();
+      for (let i = 0; i <= 160; i++){ const q = strPoint(i / 160, 1, t); P(q[0], q[1], q[2]); i ? g.lineTo(_x, _y) : g.moveTo(_x, _y); }
+      g.globalAlpha = pr.weaving ? .35 + .1 * Math.sin(t * 2) : .07; g.strokeStyle = 'rgb(170,185,255)'; g.lineWidth = 1; g.setLineDash([2, 7]); g.stroke(); g.setLineDash([]);
+      return;
+    }
+    const bright = pr.weaving || pr.playing ? 1 : .55;
+    let acc = 0;
+    pr.steps.forEach((st, i) => {
+      const u0 = acc / total, u1 = (acc + st.bars) / total, rgb = st.rgb.join(',');
+      const nS = Math.max(8, Math.round((u1 - u0) * 220 * turns));
+      g.beginPath();
+      for (let j = 0; j <= nS; j++){ const q = strPoint(u0 + (u1 - u0) * j / nS, turns, t); P(q[0], q[1], q[2]); j ? g.lineTo(_x, _y) : g.moveTo(_x, _y); }
+      const live = pr.playing && pr.idx === i;
+      g.globalAlpha = (.1 + (live ? .25 : 0)) * bright; g.strokeStyle = `rgb(${rgb})`; g.lineWidth = live ? 9 : 6; g.stroke();
+      g.globalAlpha = (.55 + (live ? .4 : 0)) * bright; g.lineWidth = live ? 2 : 1.3; g.stroke();
+      // bar beads
+      for (let b = 1; b < st.bars; b++){ const q = strPoint((acc + b) / total, turns, t); P(q[0], q[1], q[2]); blit(WHITE, _x, _y, 5 * _k, .45 * bright); }
+      // knot
+      const q = strPoint(u0, turns, t), q2 = strPoint(u0 + .004, turns, t);
+      P(q2[0], q2[1], q2[2]); const ax = _x, ay = _y;
+      P(q[0], q[1], q[2]);
+      const tl = Math.hypot(ax - _x, ay - _y) || 1;
+      const untie = pr.drag && pr.drag.i === i && pr.drag.untie;
+      const kx = untie ? pr.drag.x : _x, ky = untie ? pr.drag.y : _y;
+      knots.push({ i, x: _x, y: _y, tx: (ax - _x) / tl, ty: (ay - _y) / tl });
+      const pulse = live ? .3 * Math.max(0, Math.sin(t * 8)) : 0;
+      blit(glow(st.rgb), kx, ky, (34 + 20 * pulse) * _k * (untie ? .7 : 1), untie ? .35 : .95);
+      blit(WHITE, kx, ky, 9 * _k, untie ? .3 : .9);
+      g.globalAlpha = untie ? .3 : .8; g.strokeStyle = `rgb(${rgb})`; g.lineWidth = 1.2;
+      g.beginPath(); g.ellipse(kx, ky, 8 * _k, 5 * _k, t * .7 + i, 0, 6.283); g.stroke();   // the twist of the knot
+      acc += st.bars;
+    });
+    if (turns > 1){ // faint return thread from the inner end back to the start
+      const a = strPoint(1, turns, t), b = strPoint(0, turns, t);
+      g.beginPath(); P(a[0], a[1], a[2]); g.moveTo(_x, _y); P(b[0], b[1], b[2]); g.lineTo(_x, _y);
+      g.globalAlpha = .12; g.strokeStyle = 'rgb(200,210,255)'; g.lineWidth = 1; g.setLineDash([2, 6]); g.stroke(); g.setLineDash([]);
+    }
+    if (pr.playing){ // the travelling light
+      const u = pr.pos / total;
+      for (let k = 10; k >= 0; k--){
+        const q = strPoint(Math.max(0, u - k * .004), turns, t); P(q[0], q[1], q[2]);
+        blit(k ? glow(pr.steps[pr.idx].rgb) : WHITE, _x, _y, (k ? 16 - k : 16) * _k, k ? .5 * (1 - k / 11) : 1);
+      }
+      const q = strPoint(u, turns, t); P(q[0], q[1], q[2]); blit(glow(pr.steps[pr.idx].rgb), _x, _y, 60 * _k, .6);
+    }
+  }
+  function knotAt(x, y){
+    let best = null, bd = 28;
+    knots.forEach(k => { const d = Math.hypot(x - k.x, y - k.y); if (d < bd){ bd = d; best = k; } });
+    return best;
   }
 
   function frame(now){
@@ -500,8 +593,11 @@ const Scene = (() => {
       if (tonic){ g.globalAlpha *= .6; g.beginPath(); g.arc(n.sx, n.sy, (29 + 4 * Math.sin(t * 1.4)) * k, 0, 6.283); g.stroke(); } // home neuron: double halo
     }
 
+    drawString(t);
+
     // touch fields: the touched neuron opens into a 12-slice clock, each slice the colour of its bend
     for (const h of touchFn()){
+      if (h.seq) continue;
       const n = neurons[h.deg], rin = R0 * .85, rout = R0 + SP, step = Math.PI / 6;
       for (let i = 0; i < 12; i++){
         const on = i === h.bead, a0 = (i - .5) * step - Math.PI / 2 + .035, a1 = (i + .5) * step - Math.PI / 2 - .035;
@@ -533,6 +629,7 @@ const Scene = (() => {
     hold: (deg, d) => { neurons[deg].held = Math.max(0, neurons[deg].held + d); },
     paint: (deg, rgb, quality) => { const n = neurons[deg]; n.rgb = rgb; n.rgbs = rgb.join(','); n.glow = glow(rgb); n.quality = quality; },
     touches: fn => { touchFn = fn; },
+    prog: fn => { progFn = fn; }, knotAt,
     sounding: fn => { soundFn = fn; },
   };
 })();
@@ -560,7 +657,7 @@ Scene.sounding(() => {
 });
 
 function start(id, deg, px, py, key, bead = null){
-  release(id);
+  release(id, true);
   if (!held.size){ arp.step = 0; arp.next = 0; }
   const h = { deg, px, py, bead, key, beads: beadsFor(deg), voices: new Map() };
   h.chord = chordOf(h);
@@ -580,10 +677,46 @@ function retune(h){
   for (const [n, vo] of h.voices) if (!want.has(n)){ vo.stop(); h.voices.delete(n); }
   for (const n of want) if (!h.voices.has(n)) h.voices.set(n, Synth.note(n, .7));
 }
-function release(id){
+/* ===================== PROGRESSION STRING ===================== */
+const prog = { steps: [], weaving: false, playing: false, t0: 0, idx: -1, drag: null };
+const totalBars = () => prog.steps.reduce((a, s) => a + s.bars, 0);
+const barDur = () => 240 / TEMPOS[arp.tempo];
+function stepRgb(s){ const c = Harmony.chord(state.key, state.mode, s.deg);
+  return s.bead == null ? rgbOfPc(c.rootPc, c.quality) : beadsFor(s.deg)[s.bead]; }
+function save(){ try { localStorage.setItem('synapse', JSON.stringify({ steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, tempo: arp.tempo, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
+function load(){ try { const d = JSON.parse(localStorage.getItem('synapse') || 'null'); if (!d) return;
+  prog.steps = d.steps || []; state.key = d.key ?? state.key; state.mode = d.mode || state.mode;
+  arp.tempo = d.tempo ?? arp.tempo; arp.mode = d.pulse ?? arp.mode; Synth.voice = d.voice ?? 0; } catch (_) {} }
+function progPos(){ const tot = totalBars(); if (!tot) return 0; return ((Synth.now - prog.t0) / barDur()) % tot; }
+
+Scene.prog(() => {
+  const steps = prog.steps.map(s => ({ ...s, rgb: stepRgb(s) }));
+  return { steps, weaving: prog.weaving, playing: prog.playing && steps.length > 0, idx: Math.max(0, prog.idx), pos: progPos(), drag: prog.drag };
+});
+
+setInterval(() => {
+  if (!prog.playing || !prog.steps.length || !Synth.ready) return;
+  const pos = progPos(); let acc = 0, i = 0;
+  for (; i < prog.steps.length; i++){ if (pos < acc + prog.steps[i].bars) break; acc += prog.steps[i].bars; }
+  if (i >= prog.steps.length) i = prog.steps.length - 1;
+  if (i !== prog.idx){
+    prog.idx = i; const st = prog.steps[i], sm = Scene.soma(st.deg);
+    start('seq', st.deg, sm.x, sm.y, true, st.bead); held.get('seq').seq = true;
+  }
+}, 20);
+
+function setPlaying(on){
+  prog.playing = on && prog.steps.length > 0;
+  if (prog.playing){ prog.t0 = Synth.now + .05; prog.idx = -1; }
+  else { release('seq'); prog.idx = -1; }
+  paintWeave();
+}
+
+function release(id, silent){
   const h = held.get(id); if (!h) return;
   h.bass.stop(); h.voices.forEach(v => v.stop());
   held.delete(id); Scene.hold(h.deg, -1);
+  if (!silent && prog.weaving && !h.seq && totalBars() + 2 <= 32){ prog.steps.push({ deg: h.deg, bead: h.bead, bars: 2 }); save(); paintWeave(); }
 }
 
 /* rhythm engine: look-ahead scheduler on the audio clock */
@@ -620,12 +753,30 @@ setInterval(() => {
 const cv = Scene.canvas;
 cv.addEventListener('pointerdown', e => {
   if (!Synth.ready) return;
+  if (prog.weaving){
+    const k = Scene.knotAt(e.clientX, e.clientY);
+    if (k){
+      e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+      prog.drag = { id: e.pointerId, i: k.i, x0: e.clientX, y0: e.clientY, tx: k.tx, ty: k.ty, bars0: prog.steps[k.i].bars, untie: false, x: e.clientX, y: e.clientY };
+      return;
+    }
+  }
   const deg = Scene.hit(e.clientX, e.clientY); if (deg == null) return;
   e.preventDefault();
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   start(e.pointerId, deg, e.clientX, e.clientY, false, Scene.beadAt(deg, e.clientX, e.clientY));
 });
 cv.addEventListener('pointermove', e => {
+  const dr = prog.drag;
+  if (dr && dr.id === e.pointerId){
+    const dx = e.clientX - dr.x0, dy = e.clientY - dr.y0;
+    const along = dx * dr.tx + dy * dr.ty, across = Math.abs(dx * -dr.ty + dy * dr.tx);
+    dr.x = e.clientX; dr.y = e.clientY; dr.untie = across > 80;
+    const bars = Math.max(1, Math.min(8, dr.bars0 + Math.round(along / 22)));
+    const room = 32 - (totalBars() - prog.steps[dr.i].bars);
+    prog.steps[dr.i].bars = Math.min(bars, room);
+    return;
+  }
   const h = held.get(e.pointerId); if (!h) return;
   h.px = e.clientX; h.py = e.clientY;
   const deg = Scene.hit(h.px, h.py);
@@ -633,15 +784,23 @@ cv.addEventListener('pointermove', e => {
   const b = Scene.beadAt(h.deg, h.px, h.py);
   if (b !== h.bead){ h.bead = b; retune(h); Scene.nudge(h.deg); }
 });
-['pointerup','pointercancel'].forEach(t => addEventListener(t, e => release(e.pointerId)));
+['pointerup','pointercancel'].forEach(t => addEventListener(t, e => {
+  const dr = prog.drag;
+  if (dr && dr.id === e.pointerId){
+    if (dr.untie){ prog.steps.splice(dr.i, 1); if (!prog.steps.length) setPlaying(false); }
+    prog.drag = null; prog.idx = -1; save(); paintWeave(); return;
+  }
+  release(e.pointerId);
+}));
 addEventListener('blur', () => [...held.keys()].forEach(release));
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 /* keyboard: A–J wake neurons, hold 1–8 to blend everything */
 const LETTERS = 'asdfghj', BEND_KEYS = '1234567890-=', sheet = $('sheet');
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') return closeSheet();
-  if (e.repeat || !Synth.ready || sheet.classList.contains('open')) return;
+  if (e.key === 'Escape'){ confirmEl.classList.remove('open'); return closeSheet(); }
+  if (e.key === ' ' && Synth.ready){ e.preventDefault(); setPlaying(!prog.playing); return; }
+  if (e.repeat || !Synth.ready || sheet.classList.contains('open') || confirmEl.classList.contains('open')) return;
   const d = LETTERS.indexOf(e.key.toLowerCase());
   if (d >= 0){ const s = Scene.soma(d); start('k' + d, d, s.x, s.y, true); return; }
   const m = BEND_KEYS.indexOf(e.key);
@@ -693,9 +852,9 @@ function paintAll(){
 
 $('bHeight').onclick = () => { state.oct = state.oct >= 2 ? -2 : state.oct + 1; paintAll(); };
 $('bSpread').onclick = () => { state.inv = (state.inv + 1) % 3; paintAll(); };
-$('bVoice').onclick  = () => { Synth.voice = (Synth.voice + 1) % Synth.COUNT; paintAll(); };
-$('bPulse').onclick  = () => { [...held.keys()].forEach(release); arp.mode = (arp.mode + 1) % PULSES.length; paintAll(); };
-$('bTempo').onclick  = () => { arp.tempo = (arp.tempo + 1) % TEMPOS.length; paintAll(); };
+$('bVoice').onclick  = () => { Synth.voice = (Synth.voice + 1) % Synth.COUNT; paintAll(); save(); };
+$('bPulse').onclick  = () => { [...held.keys()].forEach(release); prog.idx = -1; arp.mode = (arp.mode + 1) % PULSES.length; paintAll(); save(); };
+$('bTempo').onclick  = () => { const p = prog.playing ? progPos() : 0; arp.tempo = (arp.tempo + 1) % TEMPOS.length; if (prog.playing) prog.t0 = Synth.now - p * barDur(); paintAll(); save(); };
 
 /* colour sheet: 12 lights around the wheel */
 const ring = $('keyRing'), FIFTHS = [0,7,2,9,4,11,6,1,8,3,10,5];
@@ -703,7 +862,7 @@ const keyBtns = FIFTHS.map((k, i) => {
   const b = document.createElement('button'); b.className = 'k';
   const a = i / 12 * Math.PI * 2;
   b.style.left = (50 + Math.sin(a) * 39) + '%'; b.style.top = (50 - Math.cos(a) * 39) + '%';
-  b.onclick = () => { state.key = k; paintSheet(); paintAll(); setTimeout(closeSheet, 180); };
+  b.onclick = () => { state.key = k; paintSheet(); paintAll(); save(); prog.idx = -1; setTimeout(closeSheet, 180); };
   ring.appendChild(b); return { b, k };
 });
 function paintSheet(){
@@ -713,15 +872,36 @@ function paintSheet(){
   });
   [...$('moods').children].forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
 }
-$('moods').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.mode = b.dataset.mode; paintSheet(); paintAll(); });
+$('moods').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.mode = b.dataset.mode; paintSheet(); paintAll(); save(); prog.idx = -1; });
 $('bKey').onclick = () => { paintSheet(); sheet.classList.add('open'); };
 function closeSheet(){ sheet.classList.remove('open'); }
 $('sheetClose').onclick = closeSheet;
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 
+function paintWeave(){
+  $('bWeave').classList.toggle('on', prog.weaving);
+  $('bPlay').classList.toggle('on', prog.playing);
+  document.body.classList.toggle('weaving', prog.weaving);
+  $('gPlay').innerHTML = prog.playing ? '<rect x="7" y="7" width="10" height="10" rx="2" class="lit"/>' : '<path d="M8 5.5v13l11-6.5z" class="lit"/>';
+  $('bPlay').style.opacity = prog.steps.length ? '' : '.35';
+  const hint = $('hint');
+  hint.textContent = prog.weaving ? 'touch lights to tie knots · drag a knot along to hold it longer · pull it away to untie'
+                                  : 'touch a light · around it, colour bends';
+  hint.classList.toggle('weave', prog.weaving);
+}
+$('bWeave').onclick = () => { prog.weaving = !prog.weaving; paintWeave(); };
+$('bPlay').onclick  = () => { if (Synth.ready) setPlaying(!prog.playing); };
+const confirmEl = $('confirm');
+$('bClear').onclick = () => { if (prog.steps.length) confirmEl.classList.add('open'); };
+$('cCancel').onclick = () => confirmEl.classList.remove('open');
+$('cOk').onclick = () => { setPlaying(false); prog.steps = []; save(); paintWeave(); confirmEl.classList.remove('open'); };
+confirmEl.addEventListener('click', e => { if (e.target === confirmEl) confirmEl.classList.remove('open'); });
+
 $('startBtn').addEventListener('click', async () => { await Synth.init(); $('start').classList.add('gone'); });
 
+load();
 paintAll();
+paintWeave();
 </script>
 </body>
 </html>
