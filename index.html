@@ -7,7 +7,7 @@
 <title>Triade</title>
 <style>
 :root{
-  --bg:#e6e9ef; --hi:#ffffff; --lo:#c3c9d4;
+  --bg:#e6e9ef; --hi:#ffffff; --lo:#c3c9d4; --line:rgba(176,184,199,.45);
   --ink:#2c3044; --mute:#7c8298;
   --purple:#6b58d3; --teal:#169f94;
 }
@@ -15,10 +15,9 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
   font-family:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif;
   -webkit-user-select:none;user-select:none;overscroll-behavior:none;-webkit-touch-callout:none}
-body{display:flex;flex-direction:column;gap:18px;
+body{display:flex;flex-direction:column;gap:16px;
   padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 
-/* surfaces */
 .raised{background:var(--bg);box-shadow:6px 6px 14px var(--lo),-6px -6px 14px var(--hi)}
 .inset{background:var(--bg);box-shadow:inset 4px 4px 9px var(--lo),inset -4px -4px 9px var(--hi)}
 
@@ -35,46 +34,45 @@ select{appearance:none;-webkit-appearance:none;border:0;outline:0;height:38px;mi
   padding:0 14px;border-radius:12px;cursor:pointer;transition:color .15s}
 .seg button.on{color:var(--purple);box-shadow:inset 3px 3px 7px var(--lo),inset -3px -3px 7px var(--hi)}
 
-/* readout */
-.readout{border-radius:24px;padding:16px 22px;display:flex;align-items:baseline;gap:18px;min-height:86px}
-.readout .name{font-size:44px;font-weight:700;letter-spacing:-.01em;line-height:1;min-width:2.2ch;color:var(--ink)}
+/* readout: a thin strip, not a hero */
+.readout{border-radius:18px;padding:12px 18px;display:flex;align-items:baseline;gap:14px;min-height:62px}
+.readout .name{font-size:32px;font-weight:700;line-height:1;letter-spacing:-.01em}
 .readout .name.idle{color:var(--lo)}
-.readout .meta{display:flex;flex-direction:column;gap:4px}
-.readout .deg{font-size:13px;font-weight:700;color:var(--teal);letter-spacing:.12em}
-.readout .notes{font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
+.readout .deg{font-size:12px;font-weight:700;color:var(--teal);letter-spacing:.1em}
+.readout .notes{margin-left:auto;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
 
-/* pads */
-main{flex:1;display:flex;min-height:0}
-.pads{flex:1;display:grid;gap:16px;grid-template-columns:repeat(12,1fr);grid-auto-rows:1fr;touch-action:none}
-.pad{grid-column:span 3;position:relative;border:0;border-radius:26px;cursor:pointer;touch-action:none;
-  display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:14px 16px;
-  font:inherit;color:var(--ink);text-align:left;transition:box-shadow .08s,transform .08s;min-height:96px}
-.pad:nth-child(n+5){grid-column:span 4}
-.pad .rn{font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--mute);font-family:"Iowan Old Style",Georgia,serif}
-.pad .cn{font-size:clamp(22px,6vw,34px);font-weight:700;letter-spacing:-.01em}
-.pad .led{position:absolute;top:16px;right:16px;width:8px;height:8px;border-radius:50%;
-  background:var(--lo);box-shadow:inset 1px 1px 2px rgba(0,0,0,.12)}
-.pad.down{transform:scale(.985);box-shadow:inset 5px 5px 11px var(--lo),inset -5px -5px 11px var(--hi)}
-.pad.down .led{background:var(--teal);box-shadow:0 0 0 3px rgba(22,159,148,.18)}
-.pad.down .cn{color:var(--teal)}
-.pad.tonic .rn{color:var(--purple)}
-
-@media (min-aspect-ratio:4/3){
-  .pads{grid-template-columns:repeat(7,1fr)}
-  .pad,.pad:nth-child(n+5){grid-column:span 1}
-}
+/* matrix: rows = chords, columns = colours */
+.matrix{flex:1;min-height:0;display:grid;grid-template-rows:auto repeat(7,1fr);gap:10px;touch-action:none}
+.colhead,.row{display:grid;grid-template-columns:minmax(0,1.8fr) repeat(8,minmax(0,1fr))}
+.colhead span{font-size:10.5px;font-weight:700;color:var(--mute);text-align:center;letter-spacing:.03em;padding:0 0 2px;transition:color .1s}
+.colhead span:first-child{text-align:left;padding-left:14px;text-transform:uppercase;letter-spacing:.1em}
+.colhead span.on{color:var(--teal)}
+.row{border-radius:18px;overflow:hidden;min-height:44px}
+.cell{position:relative;display:flex;align-items:center;justify-content:center;border-left:1px solid var(--line);cursor:pointer;touch-action:none;transition:box-shadow .06s}
+.cell::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--lo);transition:background .08s,transform .08s}
+.cell.head{justify-content:flex-start;gap:10px;padding-left:14px;border-left:0}
+.cell.head::after{display:none}
+.head .rn{font-family:"Iowan Old Style",Georgia,serif;font-size:13px;font-weight:700;color:var(--mute);min-width:2.4ch}
+.head .cn{font-size:clamp(16px,4.6vw,24px);font-weight:700;letter-spacing:-.01em}
+.row.tonic .rn{color:var(--purple)}
+.cell.on{box-shadow:inset 3px 3px 7px var(--lo),inset -3px -3px 7px var(--hi)}
+.cell.on::after{background:var(--teal);transform:scale(1.6);box-shadow:0 0 0 3px rgba(22,159,148,.16)}
+.row.live .cn{color:var(--teal)}
 
 /* start overlay */
-#start{position:fixed;inset:0;z-index:10;background:rgba(230,233,239,.94);display:flex;align-items:center;justify-content:center;
+#start{position:fixed;inset:0;z-index:10;background:rgba(230,233,239,.94);display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;
   -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-#start button{border:0;font:inherit;font-size:17px;font-weight:700;color:var(--purple);letter-spacing:.06em;
-  padding:22px 40px;border-radius:24px;cursor:pointer}
+#start button{border:0;font:inherit;font-size:17px;font-weight:700;color:var(--purple);letter-spacing:.06em;padding:22px 40px;border-radius:24px;cursor:pointer}
+#start p{margin:0;max-width:300px;text-align:center;font-size:14px;line-height:1.45;color:var(--mute)}
 #start.gone{display:none}
 </style>
 </head>
 <body>
 
-<div id="start"><button class="raised" id="startBtn">Tap to start</button></div>
+<div id="start">
+  <button class="raised" id="startBtn">Tap to start</button>
+  <p>Each row is a chord in your key. Slide sideways to colour it, up or down to change chord.</p>
+</div>
 
 <header>
   <h1>Tri<b>a</b>de</h1>
@@ -87,10 +85,11 @@ main{flex:1;display:flex;min-height:0}
 
 <section class="readout inset">
   <div class="name idle" id="rName">—</div>
-  <div class="meta"><div class="deg" id="rDeg">&nbsp;</div><div class="notes" id="rNotes">Hold a pad</div></div>
+  <div class="deg" id="rDeg"></div>
+  <div class="notes" id="rNotes">Touch a row</div>
 </section>
 
-<main><div class="pads" id="pads"></div></main>
+<div class="matrix" id="matrix"><div class="colhead" id="colhead"></div></div>
 
 <script>
 /* ===== THEORY (pure) ===== */
@@ -101,13 +100,35 @@ const Theory = (() => {
   const SCALES = { major:[0,2,4,5,7,9,11], minor:[0,2,3,5,7,8,10] };
   const ROMAN = ['I','II','III','IV','V','VI','VII'];
   const QUAL = { '4,7':'maj', '3,7':'min', '3,6':'dim', '4,8':'aug' };
-  const SUFFIX = { maj:'', min:'m', dim:'°', aug:'+' };
+  const BASE = { '4,7':'', '3,7':'m', '3,6':'°', '4,8':'+' };
+
+  // Colour columns, left to right after the plain triad (keys 1–8)
+  const MODS = [
+    { id:'flip',   label:'m⇄M' },
+    { id:'sus2',   label:'sus2' },
+    { id:'sus4',   label:'sus4' },
+    { id:'6',      label:'6' },
+    { id:'7',      label:'7' },
+    { id:'maj7',   label:'maj7' },
+    { id:'add9',   label:'add9' },
+    { id:'dimaug', label:'°/+' },
+  ];
 
   function useFlats(key, mode){
     const rel = mode === 'minor' ? (key + 3) % 12 : key; // relative major
     return [1,3,5,8,10].includes(rel) || (mode === 'minor' && rel === 6); // E♭ minor = 6 flats
   }
   function noteName(pc, key, mode){ return (useFlats(key,mode) ? FLAT : SHARP)[((pc%12)+12)%12]; }
+
+  function suffix(third, fifth, add){
+    const sus = third === 2 || third === 5;
+    const base = third === 2 ? 'sus2' : third === 5 ? 'sus4' : (BASE[third + ',' + fifth] ?? '');
+    if (add === 10) return sus ? '7' + base : ({ '':'7', m:'m7', '°':'ø7', '+':'+7' })[base];
+    if (add === 11) return sus ? 'maj7' + base : ({ '':'maj7', m:'m(maj7)', '°':'°maj7', '+':'+maj7' })[base];
+    if (add === 14) return base + 'add9';
+    if (add === 9)  return base + '6';
+    return base;
+  }
 
   function diatonic(key, mode, deg){
     const sc = SCALES[mode];
@@ -119,20 +140,41 @@ const Theory = (() => {
     if (quality === 'min' || quality === 'dim') roman = roman.toLowerCase();
     if (quality === 'dim') roman += '°';
     if (quality === 'aug') roman += '+';
-    return { deg, rootPc, intervals, quality, roman,
-             name: noteName(rootPc, key, mode) + SUFFIX[quality],
-             scaleOffset: sc[deg] };
+    return { deg, rootPc, intervals, quality, roman, mod: null, scaleOffset: sc[deg],
+             name: noteName(rootPc, key, mode) + suffix(intervals[1], intervals[2], null) };
+  }
+
+  function modify(chord, key, mode, m){
+    if (m == null) return chord;
+    let [, third, fifth] = chord.intervals, add = null;
+    switch (MODS[m].id){
+      case 'flip':
+        if (fifth === 7) third = 7 - third;                  // major <-> minor
+        else { third = fifth === 6 ? 4 : 3; fifth = 7; }     // dim -> major, aug -> minor
+        break;
+      case 'sus2': third = 2; fifth = 7; break;
+      case 'sus4': third = 5; fifth = 7; break;
+      case '6':    add = 9;  break;
+      case '7':    add = 10; break;
+      case 'maj7': add = 11; break;
+      case 'add9': add = 14; break;
+      case 'dimaug':
+        if (third === 4 && fifth === 7) fifth = 8; else { third = 3; fifth = 6; }
+        break;
+    }
+    const intervals = [0, third, fifth].concat(add ? [add] : []).sort((a, b) => a - b);
+    return { ...chord, intervals, mod: MODS[m].label,
+             name: noteName(chord.rootPc, key, mode) + suffix(third, fifth, add) };
   }
 
   // MIDI notes: bass an octave below, then close-position chord
   function voice(chord, key){
-    const root = 48 + key + chord.scaleOffset;   // C3 region
+    const root = 48 + key + chord.scaleOffset;
     return { bass: root - 12, notes: chord.intervals.map(i => root + i) };
   }
-  return { KEYS, diatonic, voice, noteName };
+  return { KEYS, MODS, diatonic, modify, voice, noteName };
 })();
 
-/* ===== SYNTH ===== */
 const Synth = (() => {
   let ctx, out;
   function init(){
@@ -177,15 +219,14 @@ const Synth = (() => {
 })();
 
 /* ===== APP ===== */
-const state = { key: 7, mode: 'major' };
+const state = { key: 7, mode: 'major', keyMod: null };
 const $ = id => document.getElementById(id);
-const held = new Map(); // pointerId -> { pad, voices, chord }
+const held = new Map(); // pointerId -> { deg, col, cell, chord, bass, notes:Map(midi->voice) }
 
 const keySel = $('key');
 Theory.KEYS.forEach((k, i) => keySel.add(new Option(k, i)));
 keySel.value = state.key;
 keySel.onchange = () => { state.key = +keySel.value; render(); };
-
 $('mode').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   state.mode = b.dataset.mode;
@@ -193,53 +234,114 @@ $('mode').addEventListener('click', e => {
   render();
 });
 
-const padsEl = $('pads');
-const pads = Array.from({length:7}, (_, deg) => {
-  const p = document.createElement('button');
-  p.className = 'pad raised' + (deg === 0 ? ' tonic' : '');
-  p.innerHTML = '<span class="rn"></span><span class="cn"></span><span class="led"></span>';
-  p.dataset.deg = deg;
-  p.addEventListener('pointerdown', e => { e.preventDefault(); press(e.pointerId, p); });
-  p.addEventListener('contextmenu', e => e.preventDefault());
-  padsEl.appendChild(p);
-  return p;
+/* build matrix */
+const matrix = $('matrix'), colhead = $('colhead');
+['Chord', ...Theory.MODS.map(m => m.label)].forEach(t => {
+  const s = document.createElement('span'); s.textContent = t; colhead.appendChild(s);
+});
+const rows = Array.from({length:7}, (_, deg) => {
+  const row = document.createElement('div');
+  row.className = 'row raised' + (deg === 0 ? ' tonic' : '');
+  for (let col = 0; col <= Theory.MODS.length; col++){
+    const c = document.createElement('div');
+    c.className = 'cell' + (col === 0 ? ' head' : '');
+    c.dataset.deg = deg; c.dataset.col = col;
+    if (col === 0) c.innerHTML = '<span class="rn"></span><span class="cn"></span>';
+    row.appendChild(c);
+  }
+  matrix.appendChild(row);
+  return row;
 });
 
 function render(){
-  pads.forEach(p => {
-    const c = Theory.diatonic(state.key, state.mode, +p.dataset.deg);
-    p.querySelector('.rn').textContent = c.roman;
-    p.querySelector('.cn').textContent = c.name;
+  rows.forEach((row, deg) => {
+    const c = Theory.diatonic(state.key, state.mode, deg);
+    row.querySelector('.rn').textContent = c.roman;
+    row.querySelector('.cn').textContent = c.name;
   });
 }
 
-function press(id, pad){
-  if (!Synth.ready) return;
-  release(id);
-  const chord = Theory.diatonic(state.key, state.mode, +pad.dataset.deg);
-  const v = Theory.voice(chord, state.key);
-  const voices = [Synth.note(v.bass, .55), ...v.notes.map(n => Synth.note(n, .8))];
-  held.set(id, { pad, voices, chord, midi: v.notes });
-  pad.classList.add('down');
-  showReadout(chord, v.notes);
+/* chord for a touch: number key overrides the column */
+function chordOf(h){
+  const base = Theory.diatonic(state.key, state.mode, h.deg);
+  const m = state.keyMod ?? (h.col ? h.col - 1 : null);
+  return Theory.modify(base, state.key, state.mode, m);
+}
+
+function start(id, cell){
+  const h = { deg: +cell.dataset.deg, col: +cell.dataset.col, cell };
+  h.chord = chordOf(h);
+  const v = Theory.voice(h.chord, state.key);
+  h.bass = Synth.note(v.bass, .5);
+  h.notes = new Map(v.notes.map(n => [n, Synth.note(n, .8)]));
+  held.set(id, h);
+  paint(); show(h);
+}
+function retune(h){
+  h.chord = chordOf(h);
+  const want = new Set(Theory.voice(h.chord, state.key).notes);
+  for (const [n, vo] of h.notes) if (!want.has(n)) { vo.stop(); h.notes.delete(n); }
+  for (const n of want) if (!h.notes.has(n)) h.notes.set(n, Synth.note(n, .7));
 }
 function release(id){
   const h = held.get(id); if (!h) return;
-  h.voices.forEach(x => x.stop());
+  h.bass.stop(); h.notes.forEach(v => v.stop());
   held.delete(id);
-  if (![...held.values()].some(o => o.pad === h.pad)) h.pad.classList.remove('down');
+  paint();
   const last = [...held.values()].pop();
-  if (last) showReadout(last.chord, last.midi); else idleReadout();
+  last ? show(last) : $('rName').classList.add('idle');
 }
+function touch(id, cell){
+  const h = held.get(id);
+  if (!h || h.deg !== +cell.dataset.deg){ release(id); start(id, cell); return; }
+  if (h.cell === cell) return;
+  h.cell = cell; h.col = +cell.dataset.col;
+  retune(h); paint(); show(h);
+}
+
+function paint(){
+  const cells = new Set([...held.values()].map(h => h.cell));
+  const live = new Set([...held.values()].map(h => h.deg));
+  matrix.querySelectorAll('.cell.on').forEach(c => cells.has(c) || c.classList.remove('on'));
+  cells.forEach(c => c.classList.add('on'));
+  rows.forEach((r, d) => r.classList.toggle('live', live.has(d)));
+  [...colhead.children].forEach((s, i) => s.classList.toggle('on', state.keyMod != null && i === state.keyMod + 1));
+}
+function show(h){
+  const c = h.chord;
+  $('rName').textContent = c.name; $('rName').classList.remove('idle');
+  $('rDeg').textContent = c.roman + (c.mod ? ' · ' + c.mod : '');
+  $('rNotes').textContent = [...h.notes.keys()].sort((a,b) => a-b)
+    .map(n => Theory.noteName(n % 12, state.key, state.mode)).join(' · ');
+}
+
+/* pointer: down picks a cell, moving across cells morphs the chord */
+matrix.addEventListener('pointerdown', e => {
+  const cell = e.target.closest('.cell'); if (!cell || !Synth.ready) return;
+  e.preventDefault();
+  touch(e.pointerId, cell);
+});
+matrix.addEventListener('pointermove', e => {
+  if (!held.has(e.pointerId)) return;
+  const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cell');
+  if (cell) touch(e.pointerId, cell);
+});
 ['pointerup','pointercancel'].forEach(t => window.addEventListener(t, e => release(e.pointerId)));
 window.addEventListener('blur', () => [...held.keys()].forEach(release));
+matrix.addEventListener('contextmenu', e => e.preventDefault());
 
-function showReadout(c, midi){
-  $('rName').textContent = c.name; $('rName').classList.remove('idle');
-  $('rDeg').textContent = c.roman;
-  $('rNotes').textContent = midi.map(n => Theory.noteName(n % 12, state.key, state.mode)).join('  ·  ');
-}
-function idleReadout(){ $('rName').classList.add('idle'); }
+/* keys 1–8 hold a colour over every touched chord */
+window.addEventListener('keydown', e => {
+  const m = +e.key - 1;
+  if (e.repeat || !(m >= 0 && m < Theory.MODS.length)) return;
+  state.keyMod = m; held.forEach(retune); paint();
+  const last = [...held.values()].pop(); if (last) show(last);
+});
+window.addEventListener('keyup', e => {
+  if (+e.key - 1 !== state.keyMod) return;
+  state.keyMod = null; held.forEach(retune); paint();
+  const last = [...held.values()].pop(); if (last) show(last);
+});
 
 $('startBtn').addEventListener('click', async () => {
   await Synth.init();
