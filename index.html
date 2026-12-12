@@ -174,12 +174,17 @@ body.weaving #bClear{display:flex}
 .cap{position:absolute;left:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
   background:radial-gradient(circle at 35% 30%,#fff,rgba(var(--c),1) 45%,rgba(var(--c),.2) 72%,transparent 74%);box-shadow:0 0 22px rgba(var(--c),.9)}
 .pillar .cell{--s:70px}
+.cells.voices{display:grid;grid-template-columns:repeat(6,84px);gap:44px 40px}
 .tip{position:absolute;top:calc(100% + 16px);left:50%;transform:translateX(-50%);font:500 9px/1 var(--mono);letter-spacing:.4em;color:rgba(200,215,255,.55);opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;text-shadow:0 0 8px rgba(120,150,255,.8)}
 .cell:hover .tip{opacity:1}
 .divs{display:flex;gap:10px;margin-top:-6px}
 .divs .cell{--s:34px}
 .divs .cell::before{inset:-5px}
 
+#toast{position:fixed;top:84px;right:34px;z-index:40;font:500 10px/1 var(--mono);letter-spacing:.4em;color:#bffff6;text-shadow:0 0 12px rgba(98,230,214,.9);
+  opacity:0;transform:translateY(-6px);transition:opacity .3s,transform .3s;pointer-events:none}
+#toast.show{opacity:1;transform:none}
+#toast.bad{color:#ffb3bd;text-shadow:0 0 12px rgba(255,110,130,.9)}
 /* beat grid */
 .beatWrap{display:flex;flex-direction:column;align-items:center;gap:38px}
 .beatGrid{display:grid;grid-template-columns:70px repeat(16,34px);gap:16px 9px;align-items:center;touch-action:none}
@@ -285,6 +290,7 @@ body.weaving #bClear{display:flex}
   <button class="ib" id="bMix" aria-label="Mixer"><svg viewBox="0 0 24 24" id="gMix"></svg><small>mix</small></button>
 </nav>
 
+<div id="toast"></div>
 <div class="sheet chamber" id="chamber">
   <button class="closeOrb" id="chClose" aria-label="Close"></button>
   <div class="chIn" id="chIn"></div>
@@ -423,7 +429,7 @@ const Synth = (() => {
     lpf.frequency.setTargetAtTime(cutoffHz(filt.x), t, .03);
     lpf.Q.setTargetAtTime(resQ(filt.y), t, .03);
   }
-  const COUNT = 4;
+  const COUNT = 18;
 
   function impulse(sec, decay){
     const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -440,7 +446,7 @@ const Synth = (() => {
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
     const verb = ctx.createConvolver(); verb.buffer = impulse(3.4, 2.8);
     bus.connect(lpfIn()); bus.connect(send); send.connect(hp); hp.connect(verb); verb.connect(lpfIn());
-    dry = ctx.createGain(); dry.gain.value = .8; dry.connect(lpfIn());
+    dry = ctx.createGain(); dry.gain.value = .8; dry.connect(comp);   // drums bypass the filter
     const hatSend = ctx.createGain(); hatSend.gain.value = .12; dry.connect(hatSend); hatSend.connect(hp);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass';
@@ -458,6 +464,10 @@ const Synth = (() => {
     const r = ctx.resume(); if (r && r.catch) r.catch(() => {});   // never block on resume (Safari can stall it during a full-screen change)
   }
   const osc = (type, f, det, dest, t) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(dest); o.start(t); return o; };
+  const bandpass = (f, q) => { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; return b; };
+  const vib = (o, t, rate = 5, cents = 8, delay = .3) => { const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = rate; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(cents, t + delay + .4); l.connect(g); g.connect(o.detune); l.start(t); return l; };
+  const noiseSrc = (t, dest) => { const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; n.connect(dest); n.start(t); return n; };
+  const env = (amp, t, vel, att, sus, tc = .5) => { amp.gain.linearRampToValueAtTime(vel, t + att); amp.gain.setTargetAtTime(vel * sus, t + att, tc); };
   const lowpass = (q = .6) => { const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.Q.value = q; return l; };
 
   const VOICES = [
@@ -488,6 +498,102 @@ const Synth = (() => {
       const mix = ctx.createGain(); mix.gain.value = .075; mix.connect(lp); lp.connect(amp);
       amp.gain.linearRampToValueAtTime(vel, t + .02); amp.gain.setTargetAtTime(vel * .8, t + .02, .4);
       return { oscs: [-13, -4, 4, 13].map(d => osc('sawtooth', f, d, mix, t)), rel: .35 };
+    },
+    (f, vel, t, amp) => { // choir: two saws through 'ah' formants
+      const mix = ctx.createGain(); mix.gain.value = .5; mix.connect(amp);
+      const src = ctx.createGain(); src.gain.value = .12;
+      const os = [osc('sawtooth', f, -6, src, t), osc('sawtooth', f, 6, src, t)];
+      [[730, 8, .9], [1090, 9, .55], [2440, 10, .28]].forEach(([fr, q, gn]) => { const b = bandpass(fr, q), g2 = ctx.createGain(); g2.gain.value = gn; src.connect(b); b.connect(g2); g2.connect(mix); });
+      const v1 = vib(os[0], t, 5.2, 9), v2 = vib(os[1], t, 4.7, 9);
+      env(amp, t, vel, .35, .8, .6); return { oscs: [...os, v1, v2], rel: .6 };
+    },
+    (f, vel, t, amp) => { // organ: drawbars with a little rotary wobble
+      const mix = ctx.createGain(); mix.gain.value = .1; mix.connect(amp);
+      const os = [[1, .5], [2, .35], [3, .2], [4, .15], [8, .07]].map(([h, gn]) => { const g2 = ctx.createGain(); g2.gain.value = gn; g2.connect(mix); return osc('sine', f * h, 0, g2, t); });
+      const trem = ctx.createOscillator(), tg = ctx.createGain(); trem.frequency.value = 6.2; tg.gain.value = .02; trem.connect(tg); tg.connect(mix.gain); trem.start(t);
+      env(amp, t, vel, .008, 1, .08); return { oscs: [...os, trem], rel: .08 };
+    },
+    (f, vel, t, amp) => { // strings: slow ensemble
+      const lp = lowpass(.5); lp.frequency.value = 2300; lp.connect(amp);
+      const mix = ctx.createGain(); mix.gain.value = .065; mix.connect(lp);
+      const os = [-11, 0, 11].map(d => osc('sawtooth', f, d, mix, t));
+      const vs = os.map((o, i) => vib(o, t, 4.6 + i * .4, 7, .5));
+      env(amp, t, vel, .45, .85, .7); return { oscs: [...os, ...vs], rel: .7 };
+    },
+    (f, vel, t, amp) => { // electric piano: FM tine
+      const car = ctx.createOscillator(); car.frequency.value = f;
+      const mod = ctx.createOscillator(); mod.frequency.value = f;
+      const idx = ctx.createGain(); idx.gain.setValueAtTime(f * 1.3, t); idx.gain.setTargetAtTime(f * .12, t, .35);
+      mod.connect(idx); idx.connect(car.frequency);
+      const tine = ctx.createOscillator(); tine.frequency.value = f * 14; const tg = ctx.createGain(); tg.gain.setValueAtTime(.05, t); tg.gain.setTargetAtTime(0, t, .04);
+      const mix = ctx.createGain(); mix.gain.value = .18; car.connect(mix); tine.connect(tg); tg.connect(mix); mix.connect(amp);
+      car.start(t); mod.start(t); tine.start(t);
+      amp.gain.linearRampToValueAtTime(vel, t + .003); amp.gain.setTargetAtTime(vel * .3, t + .003, 1.1);
+      return { oscs: [car, mod, tine], rel: .4 };
+    },
+    (f, vel, t, amp) => { // marimba
+      const mix = ctx.createGain(); mix.gain.value = .22; mix.connect(amp);
+      const hi = ctx.createGain(); hi.gain.setValueAtTime(.35, t); hi.gain.setTargetAtTime(0, t, .04); hi.connect(mix);
+      const os = [osc('sine', f, 0, mix, t), osc('sine', f * 4, 0, hi, t)];
+      amp.gain.linearRampToValueAtTime(vel, t + .002); amp.gain.setTargetAtTime(.0001, t + .002, .32);
+      return { oscs: os, rel: .2 };
+    },
+    (f, vel, t, amp) => { // brass: filter swell
+      const lp = lowpass(2.2); lp.frequency.setValueAtTime(300, t); lp.frequency.linearRampToValueAtTime(f * 4 + 800, t + .12); lp.frequency.setTargetAtTime(f * 2 + 500, t + .12, .3); lp.connect(amp);
+      const mix = ctx.createGain(); mix.gain.value = .1; mix.connect(lp);
+      const os = [osc('sawtooth', f, -4, mix, t), osc('sawtooth', f, 4, mix, t)];
+      env(amp, t, vel, .06, .8, .2); return { oscs: os, rel: .2 };
+    },
+    (f, vel, t, amp) => { // polysynth: resonant sweep
+      const lp = lowpass(4); lp.frequency.setValueAtTime(4200, t); lp.frequency.setTargetAtTime(f * 1.5 + 400, t, .25); lp.connect(amp);
+      const mix = ctx.createGain(); mix.gain.value = .09; mix.connect(lp);
+      const os = [osc('sawtooth', f, 0, mix, t), osc('square', f / 2, 3, mix, t)];
+      env(amp, t, vel, .01, .7, .3); return { oscs: os, rel: .3 };
+    },
+    (f, vel, t, amp) => { // flute: breathy sine
+      const mix = ctx.createGain(); mix.gain.value = .2; mix.connect(amp);
+      const o = osc('sine', f, 0, mix, t), h = ctx.createGain(); h.gain.value = .12; h.connect(mix); const o2 = osc('triangle', f * 2, 0, h, t);
+      const b = bandpass(f, 9), bg = ctx.createGain(); bg.gain.value = .9; b.connect(bg); bg.connect(mix); const n = noiseSrc(t, b);
+      const v = vib(o, t, 5, 10, .25);
+      env(amp, t, vel, .08, .8, .2); return { oscs: [o, o2, n, v], rel: .2 };
+    },
+    (f, vel, t, amp) => { // harp
+      const lp = lowpass(.7); lp.frequency.value = Math.min(12000, f * 6); lp.connect(amp);
+      const mix = ctx.createGain(); mix.gain.value = .22; mix.connect(lp);
+      const h = ctx.createGain(); h.gain.value = .2; h.connect(mix);
+      const os = [osc('triangle', f, 0, mix, t), osc('sine', f * 2, 2, h, t)];
+      amp.gain.linearRampToValueAtTime(vel, t + .002); amp.gain.setTargetAtTime(.0001, t + .002, .7);
+      return { oscs: os, rel: .5 };
+    },
+    (f, vel, t, amp) => { // music box
+      const mix = ctx.createGain(); mix.gain.value = .13; mix.connect(amp);
+      const os = [[2, 1], [4.02, .25], [5.4, .08]].map(([r, gn]) => { const g2 = ctx.createGain(); g2.gain.value = gn; g2.connect(mix); return osc('sine', f * r, 0, g2, t); });
+      amp.gain.linearRampToValueAtTime(vel, t + .002); amp.gain.setTargetAtTime(.0001, t + .002, .9);
+      return { oscs: os, rel: 1 };
+    },
+    (f, vel, t, amp) => { // chip: two squares, a touch apart
+      const mix = ctx.createGain(); mix.gain.value = .055; mix.connect(amp);
+      const os = [osc('square', f, 0, mix, t), osc('square', f, 9, mix, t)];
+      env(amp, t, vel, .002, .55, .05); return { oscs: os, rel: .05 };
+    },
+    (f, vel, t, amp) => { // drone: dark, slowly breathing filter
+      const lp = lowpass(3); lp.frequency.value = 520; lp.connect(amp);
+      const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = .18; lg.gain.value = 320; l.connect(lg); lg.connect(lp.frequency); l.start(t);
+      const mix = ctx.createGain(); mix.gain.value = .1; mix.connect(lp);
+      const os = [osc('sawtooth', f, 0, mix, t), osc('sawtooth', f, 8, mix, t), osc('sine', f / 2, 0, mix, t)];
+      env(amp, t, vel, .8, .9, 1.2); return { oscs: [...os, l], rel: 1.2 };
+    },
+    (f, vel, t, amp) => { // shimmer: soft harmonics with tremolo
+      const mix = ctx.createGain(); mix.gain.value = .13; mix.connect(amp);
+      const os = [[1, 1], [2, .4], [3, .15]].map(([r, gn]) => { const g2 = ctx.createGain(); g2.gain.value = gn; g2.connect(mix); return osc('sine', f * r, r * 3, g2, t); });
+      const tr = ctx.createOscillator(), tg = ctx.createGain(); tr.frequency.value = 4.2; tg.gain.value = .05; tr.connect(tg); tg.connect(mix.gain); tr.start(t);
+      env(amp, t, vel, .5, .8, 1.2); return { oscs: [...os, tr], rel: 1.2 };
+    },
+    (f, vel, t, amp) => { // air: tuned wind
+      const mix = ctx.createGain(); mix.gain.value = 1; mix.connect(amp);
+      const b = bandpass(f, 28), bg = ctx.createGain(); bg.gain.value = 2.6; b.connect(bg); bg.connect(mix);
+      const n = noiseSrc(t, b), sg = ctx.createGain(); sg.gain.value = .05; sg.connect(mix); const o = osc('sine', f, 0, sg, t);
+      env(amp, t, vel, .4, .8, .8); return { oscs: [n, o], rel: .8 };
     },
   ];
 
@@ -1242,12 +1348,31 @@ addEventListener('keyup', e => {
 
 /* ===================== HUD glyphs ===================== */
 const dot = (x, y, r, lit) => `<circle cx="${x}" cy="${y}" r="${r}" class="${lit ? 'lit' : 'off'}"/>`;
+
+const VOICE_NAMES = ['nebula','glass','pluck','prism','choir','organ','strings','keys','marimba','brass','poly','flute','harp','music box','chip','drone','shimmer','air'];
+const VOICE_ICONS = [
+  '<path class="ln" d="M5 9q7 7 14 0"/><path class="ln" d="M7.5 14q4.5 4 9 0" opacity=".65"/><circle cx="12" cy="5" r="1.6" class="lit"/>',
+  '<path class="ln" d="M5 20V10M9 20V6M13 20V8M17 20V4M21 20V11"/><path class="ln" d="M3 20h20" opacity=".4"/>',
+  '<path class="ln" d="M3 20L19 4M7 21L21 7M2 15L15 2" opacity=".8"/><path class="ln" d="M4 10l10 10" opacity=".45"/>',
+  '<rect x="3.5" y="6" width="4.5" height="12" rx="1.2" class="lit"/><rect x="9.75" y="6" width="4.5" height="12" rx="1.2" class="lit" opacity=".6"/><rect x="16" y="6" width="4.5" height="12" rx="1.2" class="lit" opacity=".32"/>',
+  '<path class="ln" d="M3 6h18M5 10h14M7 14h10M9 18h6"/><circle cx="12" cy="6" r="1.4" class="lit blip" style="--d:1.2s"/>',
+  '<path class="ln" d="M3 12h9l8-6v12l-8-6"/><circle cx="20" cy="12" r="1.2" class="lit"/>',
+  '<path class="ln" d="M2 16l5-8v8l5-8v8l5-8v8"/><path class="ln" d="M2 5q11 0 20 13" opacity=".45"/>',
+  '<path class="ln" d="M3 13h18"/><circle cx="8" cy="13" r="1.3" class="lit"/><circle cx="12" cy="13" r="1.3" class="lit"/><circle cx="16" cy="13" r="1.3" class="lit"/><path class="ln" d="M6 8q3-3 6 0t6 0" opacity=".5"/>',
+  '<path class="ln" d="M5 21V3q15 3 15 18z"/><path class="ln" d="M8.5 21V5.5M12 21V7M15.5 21V10.5" opacity=".55"/>',
+  '<path class="ln" d="M3 8h18M6 8v6M9 8v9M12 8v5M15 8v8M18 8v4"/><circle cx="7" cy="19" r="1" class="lit blip" style="--d:1.4s"/><circle cx="16" cy="19" r="1" class="lit blip" style="--d:1.4s;animation-delay:.7s"/>',
+  '<path class="ln" d="M2 16h4V8h4v8h4V8h4v8h4"/>',
+  '<path class="ln" d="M2 12c4-7 6-7 10 0s6 7 10 0" style="stroke-width:2.6"/>',
+  '<circle cx="6" cy="7" r="1.4" class="lit blip" style="--d:1.6s"/><circle cx="17" cy="6" r="1.1" class="lit blip" style="--d:1.6s;animation-delay:.4s"/><circle cx="11" cy="14" r="1.7" class="lit blip" style="--d:1.6s;animation-delay:.8s"/><circle cx="19" cy="17" r="1" class="lit blip" style="--d:1.6s;animation-delay:1.2s"/>',
+  '<path class="ln" d="M3 9h12a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3"/>',
+];
 const VOICE_GLYPHS = [
   '<path class="stroke" d="M2 12c3-7 7-7 10 0s7 7 10 0"/>',
   '<path class="stroke" d="M12 3v18M3 12h18M6.5 6.5l11 11M17.5 6.5l-11 11" opacity=".9"/>',
   '<path class="stroke" d="M2 18L5.5 4l3 11 3-5 3 6 3-2.5L22 17"/>',
   '<path class="stroke" d="M2 18L8 6v12l6-12v12l6-12v12"/>',
 ];
+VOICE_ICONS.forEach(ic => VOICE_GLYPHS.push(ic.replace(/class="ln"/g, 'class="stroke"').replace(/ blip"/g, '"')));
 const PULSE_GLYPHS = {
   hold:    () => '<rect x="3" y="10" width="18" height="4" rx="2" class="lit"/>',
   strum:   () => [5,9,13,17].map((x, i) => `<rect x="${x}" y="${5 + i * 1.5}" width="2" height="${12}" rx="1" class="${i ? 'off' : 'lit'}"/>`).join('').replace(/class="off"/g, 'class="lit" opacity=".55"'),
@@ -1363,7 +1488,7 @@ $('bPlay').onclick  = () => { if (Synth.ready) setPlaying(!prog.playing); };
 
 /* ---- save the string as a Standard MIDI File: tempo track, chords, drums ---- */
 function buildMidiFile(){
-  const PPQ = 480, beat = b => Math.round(b * PPQ);
+  const PPQ = 480, tick = b => Math.round(b * PPQ);
   const vlq = n => { const out = [n & 0x7F]; while ((n >>= 7)) out.unshift((n & 0x7F) | 0x80); return out; };
   const track = evs => {
     evs.sort((a, b) => a.t - b.t || a.o - b.o);           // note-offs before note-ons at the same tick
@@ -1374,8 +1499,8 @@ function buildMidiFile(){
   };
   const name = txt => { const b = [...new TextEncoder().encode(txt)]; return { t: 0, o: -1, d: [0xFF, 0x03, ...vlq(b.length), ...b] }; };
   const note = (evs, ch, m, on, off, vel) => {
-    evs.push({ t: beat(on), o: 1, d: [0x90 | ch, m, vel] });
-    evs.push({ t: beat(off), o: 0, d: [0x80 | ch, m, 0] });
+    evs.push({ t: tick(on), o: 1, d: [0x90 | ch, m, vel] });
+    evs.push({ t: tick(off), o: 0, d: [0x80 | ch, m, 0] });
   };
 
   const usec = Math.round(60e6 / arp.bpm);
@@ -1411,15 +1536,30 @@ function buildMidiFile(){
   const head = [0x4D,0x54,0x68,0x64, 0,0,0,6, 0,1, 0,3, (PPQ >> 8) & 255, PPQ & 255];
   return new Uint8Array([...head, ...track(meta), ...track(chords), ...track(drums)]);
 }
-$('bSave').onclick = () => {
-  if (!prog.steps.length) return;
-  const blob = new Blob([buildMidiFile()], { type: 'audio/midi' });
-  const a = document.createElement('a'), d = new Date(), pad = n => String(n).padStart(2, '0');
-  a.href = URL.createObjectURL(blob);
-  a.download = `synapse-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.mid`;
+function toast(msg, bad){
+  const t = $('toast'); t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+$('bSave').onclick = async e => {
+  e.stopPropagation();
+  if (!prog.steps.length){ toast('tie some knots first'); return; }
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  const name = `synapse-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.mid`;
+  let bytes;
+  try { bytes = buildMidiFile(); } catch (err){ console.error(err); toast('could not build the file', true); return; }
+  const blob = new Blob([bytes], { type: 'audio/midi' });
+  const b = $('bSave'); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 900);
+  if (window.showSaveFilePicker){                       // Chrome / Edge: a real save dialog (also works in full screen)
+    try {
+      const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'MIDI file', accept: { 'audio/midi': ['.mid'] } }] });
+      const w = await h.createWritable(); await w.write(blob); await w.close(); toast('saved'); return;
+    } catch (err){ if (err && err.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.rel = 'noopener';
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  const b = $('bSave'); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 700);
+  setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+  toast('saved to downloads');
 };
 const confirmEl = $('confirm');
 $('bClear').onclick = () => { if (prog.steps.length) confirmEl.classList.add('open'); };
@@ -1522,6 +1662,7 @@ const VOICE_ART = [
   svg('<circle cx="12" cy="12" r="2.1" class="lit"/><g class="sparkRays">' + [...Array(9)].map((_, k) => { const a = k / 9 * 6.283; return `<path class="ln" d="M${12 + Math.cos(a) * 5} ${12 + Math.sin(a) * 5}L${12 + Math.cos(a) * 10.5} ${12 + Math.sin(a) * 10.5}"/>`; }).join('') + '</g>'),
   svg('<path class="ln" d="M9.5 5L16 17H3z"/><g class="shimmer"><path d="M12.6 11.2L23 7" stroke="#62e6d6" stroke-width="1.4" style="filter:drop-shadow(0 0 3px #62e6d6)"/><path d="M12.8 11.6L23 11.6" stroke="#a58cff" stroke-width="1.4" style="filter:drop-shadow(0 0 3px #a58cff)"/><path d="M12.6 12L23 16" stroke="#ff8fd0" stroke-width="1.4" style="filter:drop-shadow(0 0 3px #ff8fd0)"/></g><path d="M1 11.2L8.4 11.2" stroke="#fff" stroke-width="1.2" opacity=".8"/>'),
 ];
+VOICE_ICONS.forEach(ic => VOICE_ART.push(svg(ic)));
 const SPREAD_ART = inv => svg([0, 1, 2].map(i => {
   const lifted = i < inv, y = lifted ? 4 + i * 3 : 20 - i * 4.5;
   return `<circle cx="${6 + i * 6}" cy="${y}" r="${lifted ? 2.6 : 2.3}" class="lit"${lifted ? ' style="fill:#bffff6;filter:drop-shadow(0 0 4px #62e6d6)"' : ''}/>`;
@@ -1554,15 +1695,20 @@ const CHAMBERS = {
   },
   voice(){
     chIn.append(word('voice'));
-    const row = el('cells');
-    VOICE_ART.forEach((art, i) => row.append(cell(art, i === Synth.voice, () => { Synth.voice = i; paintAll(); save(); audition(900); buildChamber(); }, `--tilt:${i * 25 - 30}deg`)));
+    const row = el('cells voices');
+    VOICE_ART.forEach((art, i) => {
+      const c = cell(art, i === Synth.voice, () => { Synth.voice = i; paintAll(); save(); audition(900);
+        row.querySelectorAll('.cell').forEach((x, j) => x.classList.toggle('on', j === i)); }, `--s:84px;--tilt:${(i * 37) % 80 - 40}deg`);
+      c.insertAdjacentHTML('beforeend', `<span class="tip">${VOICE_NAMES[i]}</span>`);
+      row.append(c);
+    });
     chIn.append(row);
   },
   pulse(){
     chIn.append(word('pulse'));
     const row = el('cells');
     PULSE_ART.forEach((art, i) => row.append(cell(art, i === arp.mode, () => {
-      [...held.keys()].forEach(id => release(id, true)); prog.idx = -1; arp.mode = i; paintAll(); save(); buildChamber();
+      [...held.keys()].forEach(id => release(id, true)); prog.idx = -1; arp.mode = i; paintAll(); save(); buildChamber(); previewPulse(i);
     }, `--s:108px;--tilt:${i * 18 - 40}deg`)));
     chIn.append(row);
   },
@@ -1699,6 +1845,27 @@ function paintBeatGlyph(){
     `<circle cx="${2.5 + i * 2.7}" cy="${6 + r * 6}" r="${v ? 1.15 : .7}" class="${v ? 'lit' : 'off'}"/>`).join('')).join('');
 }
 $('bBeat').onclick = () => openChamber('beat');
+
+/* hear a pulse pattern: one bar of the home chord, at the current tempo and swing */
+let previewEnd = 0;
+function previewPulse(mode){
+  if (!Synth.ready || prog.playing) return;
+  const now = Synth.now; if (now < previewEnd) return;
+  const c = Harmony.chord(state.key, state.mode, 0), v = Harmony.voice(c, state.oct, state.inv);
+  const t0 = now + .05, sd = 60 / arp.bpm / 4, name = PULSES[mode], rgb = rgbOfPc(c.rootPc, c.quality);
+  previewEnd = t0 + sd * 16;
+  Synth.note(v.bass, .4, t0).stop(t0 + sd * 16);
+  if (mode < 2) v.notes.forEach((n, i) => Synth.blip(n, .7, t0 + (mode === 1 ? .05 * (i + 1) : 0), sd * 15));
+  else {
+    const keep = arp.mode; arp.mode = mode; const seq = pattern(v.notes); arp.mode = keep;
+    for (let k = 0; k < 16; k++){
+      const m = name === 'scatter' ? seq[(Math.random() * seq.length) | 0] : seq[k % seq.length], at = t0 + k * sd + (k % 2 ? swingDelay(sd) : 0);
+      Synth.blip(m, .62, at, sd * .85);
+      setTimeout(() => Scene.step(0, m, rgbOfPc(m % 12)), (at - now) * 1000);
+    }
+  }
+  Scene.fire(0);
+}
 
 function paintMixGlyph(){
   const m = Synth.mix, keys = ['drums','synth','reverb','delay'];
