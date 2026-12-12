@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#04050c">
+<meta name="theme-color" content="#010105">
 <title>Synapse</title>
 <style>
 :root{
@@ -12,7 +12,7 @@
   --teal:#62e6d6; --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#04050c;color:var(--ink);
+html,body{margin:0;height:100%;overflow:hidden;background:#010105;color:var(--ink);
   font-family:-apple-system,"SF Pro Display",system-ui,"Segoe UI",sans-serif;
   -webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none;overscroll-behavior:none}
 canvas#sky{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -23,17 +23,20 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .brand i{width:6px;height:6px;border-radius:50%;background:var(--key,var(--teal));box-shadow:0 0 10px var(--key,var(--teal));animation:beat 2.4s ease-in-out infinite}
 @keyframes beat{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 
-#hint{position:fixed;left:0;right:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 84px);text-align:center;
+#hint{position:fixed;left:0;right:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 118px);text-align:center;
   font:400 10.5px/1.4 var(--mono);letter-spacing:.22em;color:var(--faint);pointer-events:none;transition:opacity 1.2s}
 #hint.gone{opacity:0}
 #hint.weave{opacity:1}
 
 /* weave bar (top right) */
-#weavebar{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));display:flex;gap:2px;padding:4px;border-radius:16px;
-  background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
-#weavebar .ib{width:42px;height:42px;gap:0}
-#weavebar .ib.on{color:var(--ink);background:rgba(160,175,255,.12)}
-#weavebar .ib.on svg{filter:drop-shadow(0 0 5px rgba(200,215,255,.9))}
+#weavebar{position:fixed;top:max(18px,env(safe-area-inset-top));right:max(22px,env(safe-area-inset-right));display:flex;gap:16px}
+#weavebar .ib{width:44px;height:44px}
+#weavebar .ib::after{offset-path:circle(28px at 0 0)}
+#weavebar .ib small{bottom:auto;top:calc(100% + 14px)}
+#bPlay.on{animation:drift 7s ease-in-out infinite,heart .9s ease-in-out infinite}
+@keyframes heart{0%,100%{box-shadow:inset 0 0 16px rgba(98,230,214,.45),0 0 26px rgba(98,230,214,.3)}50%{box-shadow:inset 0 0 22px rgba(98,230,214,.7),0 0 44px rgba(98,230,214,.55)}}
+#bClear{--tilt:-30deg}
+#bClear svg .stroke{stroke:#ff9aa5}
 #bClear{display:none}
 body.weaving #bClear{display:flex}
 .danger{border-color:rgba(255,110,120,.5);color:#ffb3b8;background:rgba(90,20,30,.35)}
@@ -49,40 +52,59 @@ body.weaving #bClear{display:flex}
 .toggles{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .mnote{margin:0;max-width:420px;text-align:center;font-size:13px;line-height:1.5;color:var(--faint)}
 
-/* hud: glyphs only */
-#hud{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);
-  display:flex;padding:5px;border-radius:20px;background:var(--glass);border:1px solid var(--line);
-  -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
-.ib{width:50px;height:60px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:var(--dim);transition:background .15s,color .15s}
-.ib:active{background:rgba(160,175,255,.1)}
-.ib svg{width:24px;height:24px;overflow:visible}
-.ib small{font:500 8px/1 var(--mono);letter-spacing:.18em;color:var(--faint);text-transform:lowercase}
-.ib .lit{fill:var(--ink);filter:drop-shadow(0 0 3px rgba(200,215,255,.9))}
-.ib .off{fill:rgba(200,208,255,.22)}
-.ib .stroke{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.swatch{width:22px;height:22px;border-radius:50%;background:var(--key);box-shadow:0 0 14px var(--key),inset -3px -4px 8px rgba(0,0,0,.35)}
-.swatch.dark{box-shadow:0 0 6px var(--key),inset -6px -7px 9px rgba(0,0,0,.65);opacity:.8}
-.beamBox{width:170px;height:60px;display:flex;flex-direction:column;justify-content:center;gap:9px;padding:0 14px;cursor:ew-resize;touch-action:none;border-radius:14px}
-.beamBox:hover{background:rgba(160,175,255,.06)}
-.beamTrack{position:relative;height:14px;display:flex;align-items:center}
-.beamTrack::before{content:"";position:absolute;left:0;right:0;height:1px;background:var(--line)}
-.beam{position:relative;height:3px;border-radius:3px;background:linear-gradient(90deg,rgba(98,230,214,.25),#dff8ff);
-  box-shadow:0 0 10px rgba(140,220,255,.75),0 0 22px rgba(120,160,255,.45);animation:tick var(--beat,.55s) ease-out infinite}
-.beam::after{content:"";position:absolute;right:-5px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 12px #bfe9ff,0 0 3px #fff}
-.xyBox{width:78px;height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:crosshair;touch-action:none;border-radius:14px}
-.xyBox:hover{background:rgba(160,175,255,.06)}
-.xy{position:relative;width:56px;height:30px;border-radius:7px;border:1px solid var(--line);background:linear-gradient(90deg,rgba(80,60,180,.18),rgba(98,230,214,.12));overflow:hidden}
-.xy::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent var(--fx,100%),rgba(4,5,12,.55) var(--fx,100%))}
-.xy i{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;
-  box-shadow:0 0 calc(6px + var(--fy,0) * 16px) rgba(160,230,255,.95),0 0 3px #fff}
-.xyBox small{font:500 8px/1 var(--mono);letter-spacing:.18em;color:var(--faint)}
-.beamBox small{font:500 8px/1 var(--mono);letter-spacing:.18em;color:var(--faint);text-align:center}
-@keyframes tick{0%{opacity:1;filter:brightness(1.6)}70%,100%{opacity:.5;filter:brightness(1)}}
-.sep{width:1px;margin:16px 2px;background:var(--line)}
+/* hud: a drifting chain of organelles, no buttons */
+#hud{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:18px;padding:0 26px}
+#hud::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(130,150,255,.28) 12%,rgba(98,230,214,.22) 50%,rgba(130,150,255,.28) 88%,transparent);
+  box-shadow:0 0 8px rgba(110,140,255,.35)}
+.ib{position:relative;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:rgba(210,220,255,.8);
+  background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.14),rgba(120,140,255,.07) 38%,rgba(6,8,22,.92) 72%);
+  box-shadow:inset 0 0 14px rgba(140,160,255,.22),inset -4px -6px 12px rgba(0,0,0,.6),0 0 22px rgba(90,110,255,.12);
+  transition:transform .25s cubic-bezier(.3,1.4,.5,1),box-shadow .25s,color .2s;animation:drift 7s ease-in-out infinite}
+.ib:nth-child(2n){animation-delay:-2.3s;animation-duration:8.5s}.ib:nth-child(3n){animation-delay:-4.1s;animation-duration:6.2s}
+@keyframes drift{0%,100%{translate:0 0}50%{translate:0 -3px}}
+.ib::before{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(150,170,255,.14);
+  transform:rotateX(70deg) rotateZ(var(--tilt,20deg));animation:orbit 9s linear infinite}
+.ib::after{content:"";position:absolute;width:4px;height:4px;border-radius:50%;background:#dfe8ff;box-shadow:0 0 6px #bcd0ff;
+  top:50%;left:50%;offset-path:circle(33px at 0 0);animation:electron 5s linear infinite;opacity:.75}
+@keyframes orbit{to{transform:rotateX(70deg) rotateZ(calc(var(--tilt,20deg) + 360deg))}}
+@keyframes electron{from{offset-distance:0%}to{offset-distance:100%}}
+.ib:nth-child(odd)::after{animation-duration:6.5s;animation-direction:reverse}
+.ib:hover{transform:scale(1.12);box-shadow:inset 0 0 18px rgba(160,180,255,.35),inset -4px -6px 12px rgba(0,0,0,.55),0 0 32px rgba(110,140,255,.32);color:#fff}
+.ib:active{transform:scale(.94)}
+.ib svg{width:22px;height:22px;overflow:visible;filter:drop-shadow(0 0 4px rgba(170,200,255,.6))}
+.ib small,.xyBox small,.beamBox small{position:absolute;bottom:calc(100% + 14px);left:50%;transform:translate(-50%,4px);white-space:nowrap;pointer-events:none;
+  font:500 9px/1 var(--mono);letter-spacing:.3em;color:rgba(200,215,255,.7);opacity:0;transition:opacity .2s,transform .2s;text-shadow:0 0 8px rgba(120,150,255,.8)}
+.ib:hover small,.xyBox:hover small,.beamBox:hover small{opacity:1;transform:translate(-50%,0)}
+.ib .lit{fill:#eef3ff;filter:drop-shadow(0 0 3px rgba(200,215,255,.95))}
+.ib .off{fill:rgba(200,208,255,.2)}
+.ib .stroke{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ib.on{box-shadow:inset 0 0 16px rgba(98,230,214,.45),inset -4px -6px 12px rgba(0,0,0,.5),0 0 30px rgba(98,230,214,.35);color:#fff}
+.swatch{width:30px;height:30px;border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,#fff 0,var(--key) 26%,color-mix(in srgb,var(--key) 35%,#000) 78%);
+  box-shadow:0 0 18px var(--key),0 0 3px var(--key)}
+.swatch.dark{background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--key) 70%,#fff) 0,color-mix(in srgb,var(--key) 60%,#000) 34%,#020208 82%);box-shadow:0 0 8px var(--key)}
+#bKey{background:none;box-shadow:none}
+#bKey::before{border-color:color-mix(in srgb,var(--key) 45%,transparent)}
+.beamBox{position:relative;width:180px;height:52px;display:flex;align-items:center;padding:0 10px;cursor:ew-resize;touch-action:none}
+.beamTrack{position:relative;flex:1;height:14px;display:flex;align-items:center}
+.beamTrack::before{content:"";position:absolute;left:0;right:0;height:1px;background:rgba(150,170,255,.12)}
+.beam{position:relative;height:2px;border-radius:2px;background:linear-gradient(90deg,rgba(98,230,214,0),rgba(98,230,214,.6) 30%,#eafcff);
+  box-shadow:0 0 12px rgba(140,220,255,.85),0 0 30px rgba(120,160,255,.5);animation:tick var(--beat,.55s) ease-out infinite}
+.beam::after{content:"";position:absolute;right:-7px;top:50%;width:13px;height:13px;margin-top:-6.5px;border-radius:50%;
+  background:radial-gradient(circle at 35% 32%,#fff,#bfefff 40%,rgba(98,230,214,.3) 70%,transparent 72%);box-shadow:0 0 16px #bfe9ff,0 0 40px rgba(98,230,214,.5)}
+.xyBox{position:relative;width:60px;height:60px;display:flex;align-items:center;justify-content:center;cursor:crosshair;touch-action:none}
+.xy{position:relative;width:60px;height:60px;border-radius:50%;overflow:hidden;
+  background:radial-gradient(circle at 50% 50%,rgba(120,90,230,.22),rgba(30,140,160,.1) 55%,rgba(6,8,22,.9) 72%);
+  box-shadow:inset 0 0 16px rgba(130,150,255,.25),0 0 18px rgba(100,90,255,.15)}
+.xy::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent var(--fx,100%),rgba(1,1,6,.6) var(--fx,100%))}
+.xy i{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;
+  box-shadow:0 0 calc(6px + var(--fy,0) * 20px) rgba(160,230,255,.95),0 0 calc(2px + var(--fy,0) * 8px) #fff}
+.sep{width:6px;height:6px;border-radius:50%;background:rgba(150,170,255,.35);box-shadow:0 0 8px rgba(150,170,255,.6)}
 
 /* full-screen sheets */
 .sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
-  background:rgba(3,4,12,.8);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  background:rgba(1,1,6,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
   opacity:0;pointer-events:none;transition:opacity .25s}
 .sheet.open{opacity:1;pointer-events:auto}
 .sheetIn{display:flex;flex-direction:column;align-items:center;gap:28px;padding:0 24px}
@@ -96,9 +118,13 @@ body.weaving #bClear{display:flex}
 .moods .bright{box-shadow:0 0 30px var(--key),inset -4px -5px 10px rgba(0,0,0,.25)}
 .moods .dark{box-shadow:0 0 8px var(--key),inset -10px -12px 14px rgba(0,0,0,.7)}
 .moods button.on{opacity:1;transform:scale(1.12)}
-.pill{font:500 11px/1 var(--mono);letter-spacing:.34em;text-transform:uppercase;padding:16px 34px;border-radius:999px;
-  border:1px solid rgba(160,175,255,.3);background:rgba(20,24,60,.35);color:var(--ink)}
-.pill:active{background:rgba(60,70,140,.4)}
+.pill{font:500 10.5px/1 var(--mono);letter-spacing:.34em;text-transform:uppercase;padding:17px 36px;border-radius:999px;color:#eef2ff;
+  background:radial-gradient(120% 160% at 30% 20%,rgba(255,255,255,.12),rgba(90,110,255,.1) 40%,rgba(6,8,22,.9) 75%);
+  box-shadow:inset 0 0 14px rgba(140,160,255,.28),0 0 24px rgba(90,110,255,.18);border:0;transition:box-shadow .2s,transform .2s}
+.pill:hover{box-shadow:inset 0 0 18px rgba(160,180,255,.45),0 0 34px rgba(110,140,255,.35);transform:scale(1.04)}
+.pill:active{transform:scale(.97)}
+.pill.danger{color:#ffd0d4;background:radial-gradient(120% 160% at 30% 20%,rgba(255,200,205,.14),rgba(220,60,80,.16) 40%,rgba(22,4,8,.92) 75%);
+  box-shadow:inset 0 0 14px rgba(255,110,125,.4),0 0 26px rgba(255,80,100,.25)}
 
 #start{background:rgba(3,4,12,.55);opacity:1;pointer-events:auto}
 #start.gone{opacity:0;pointer-events:none;transition:opacity 1.2s}
@@ -114,10 +140,10 @@ body.weaving #bClear{display:flex}
 <div id="hint">touch a light · around it, colour bends</div>
 
 <nav id="weavebar">
-  <button class="ib" id="bWeave" aria-label="Weave"><svg viewBox="0 0 24 24"><path class="stroke" d="M3 14c0-7 18-7 18 0s-18 7-18 0"/><circle cx="12" cy="9" r="2.4" class="lit"/></svg></button>
-  <button class="ib" id="bPlay" aria-label="Play"><svg viewBox="0 0 24 24" id="gPlay"></svg></button>
-  <button class="ib" id="bMidi" aria-label="MIDI out"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="stroke"/><circle cx="7.5" cy="11" r="1.2" class="lit"/><circle cx="9" cy="7.6" r="1.2" class="lit"/><circle cx="12" cy="6.4" r="1.2" class="lit"/><circle cx="15" cy="7.6" r="1.2" class="lit"/><circle cx="16.5" cy="11" r="1.2" class="lit"/><path class="stroke" d="M10.5 18h3"/></svg></button>
-  <button class="ib" id="bClear" aria-label="Untie all"><svg viewBox="0 0 24 24"><path class="stroke" d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <button class="ib" id="bWeave" aria-label="Weave"><small>weave</small><svg viewBox="0 0 24 24"><path class="stroke" d="M3 14c0-7 18-7 18 0s-18 7-18 0"/><circle cx="12" cy="9" r="2.4" class="lit"/></svg></button>
+  <button class="ib" id="bPlay" aria-label="Play"><small>play</small><svg viewBox="0 0 24 24" id="gPlay"></svg></button>
+  <button class="ib" id="bMidi" aria-label="MIDI out"><small>midi</small><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="stroke"/><circle cx="7.5" cy="11" r="1.2" class="lit"/><circle cx="9" cy="7.6" r="1.2" class="lit"/><circle cx="12" cy="6.4" r="1.2" class="lit"/><circle cx="15" cy="7.6" r="1.2" class="lit"/><circle cx="16.5" cy="11" r="1.2" class="lit"/><path class="stroke" d="M10.5 18h3"/></svg></button>
+  <button class="ib" id="bClear" aria-label="Untie all"><small>untie all</small><svg viewBox="0 0 24 24"><path class="stroke" d="M6 6l12 12M18 6L6 18"/></svg></button>
 </nav>
 
 <div class="sheet" id="midiSheet">
@@ -147,7 +173,7 @@ body.weaving #bClear{display:flex}
   <button class="ib" id="bHeight"><svg viewBox="0 0 24 24" id="gHeight"></svg><small>height</small></button>
   <button class="ib" id="bSpread"><svg viewBox="0 0 24 24" id="gSpread"></svg><small>spread</small></button>
   <button class="ib" id="bVoice"><svg viewBox="0 0 24 24" id="gVoice"></svg><small>voice</small></button>
-  <div class="sep"></div>
+  <i class="sep"></i>
   <button class="ib" id="bPulse"><svg viewBox="0 0 24 24" id="gPulse"></svg><small>pulse</small></button>
   <div class="xyBox" id="xyBox" aria-label="Filter: left/right cutoff, up/down resonance"><div class="xy" id="xy"><i id="xyDot"></i></div><small>filter</small></div>
   <div class="beamBox" id="beamBox" aria-label="Tempo: drag to stretch"><div class="beamTrack"><div class="beam" id="beam"></div></div><small>tempo</small></div>
@@ -373,7 +399,7 @@ const Scene = (() => {
   const CAM = 3.2;
   let W, H, DPR, cx, cy, S, R0, SP;
   let cyw = 1, syw = 0, cpt = 1, spt = 0, _x = 0, _y = 0, _k = 1, _z = 0;
-  let kickV = 0, hatV = 0, nebula, last = 0, ambientT = 0, touchFn = () => [], soundFn = () => [], progFn = () => null, RX = 1, RY = 1;
+  let kickV = 0, hatV = 0, camX = 0, camY = 0, mouseX = .5, mouseY = .5, nebula, last = 0, ambientT = 0, touchFn = () => [], soundFn = () => [], progFn = () => null, RX = 1, RY = 1;
   const knots = [];
   const neurons = [], stars = [], dust = [], pulses = [], sparks = [], links = [], rings = new Map(), glowCache = new Map();
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -388,6 +414,20 @@ const Scene = (() => {
     x.fillStyle = gr; x.fillRect(0, 0, 128, 128); glowCache.set(key, c); return c;
   }
   const WHITE = glow([255, 255, 255]), DUST = glow([150, 170, 255]);
+  const sphereCache = new Map();
+  function sphere(rgb){                                   // a lit ball: soft key light top-left, coloured rim
+    const key = rgb.join(','); if (sphereCache.has(key)) return sphereCache.get(key);
+    const [r, gg, b] = rgb, c = document.createElement('canvas'); c.width = c.height = 96;
+    const x = c.getContext('2d');
+    let gr = x.createRadialGradient(36, 34, 2, 48, 48, 46);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(.18, `rgb(${Math.min(255, r + 70)},${Math.min(255, gg + 70)},${Math.min(255, b + 70)})`);
+    gr.addColorStop(.6, `rgb(${r * .55 | 0},${gg * .55 | 0},${b * .55 | 0})`); gr.addColorStop(1, `rgb(${r * .12 | 0},${gg * .12 | 0},${b * .16 | 0})`);
+    x.fillStyle = gr; x.beginPath(); x.arc(48, 48, 44, 0, 6.283); x.fill();
+    gr = x.createRadialGradient(48, 48, 34, 48, 48, 46);   // rim light
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, `rgba(${r},${gg},${b},.9)`);
+    x.fillStyle = gr; x.beginPath(); x.arc(48, 48, 44, 0, 6.283); x.fill();
+    sphereCache.set(key, c); return c;
+  }
   function blit(img, x, y, size, a){
     if (a <= .004 || size <= .5) return;
     g.globalAlpha = Math.min(1, a); g.drawImage(img, x - size / 2, y - size / 2, size, size);
@@ -416,7 +456,9 @@ const Scene = (() => {
       neurons[deg] = { deg, slot, rgb: [200,200,255], rgbs: '200,200,255', glow: WHITE, quality: 'maj', branches: [], tips: [],
                        fire: 0, held: 0, act: 0, emit: 0, sx: 0, sy: 0, k: 1, z: 0, p: [0,0,0] };
     });
-    for (let i = 0; i < 700; i++) stars.push({ x: rnd(-14, 14), y: rnd(-14, 14), z: rnd(2, 12), b: rnd(.15, .8), f: rnd(.5, 2.5), ph: rnd(0, 6.3), s: rnd(.6, 1.7) });
+    for (let i = 0; i < 1100; i++) stars.push({ x: rnd(-16, 16), y: rnd(-16, 16), z: rnd(2, 16), b: rnd(.1, .7), f: rnd(.5, 2.5), ph: rnd(0, 6.3), s: rnd(.5, 1.5) });
+    for (let i = 0; i < 60; i++) stars.push({ x: rnd(-4, 4), y: rnd(-3, 3), z: rnd(.6, 1.6), b: rnd(.2, .55), f: rnd(.3, 1), ph: rnd(0, 6.3), s: rnd(1.4, 2.4), near: true });
+    neurons.forEach(n => { n.orbits = [0, 1, 2].map(i => ({ r: rnd(.07, .13), tilt: rnd(-1.2, 1.2), rot: rnd(0, 6.3), sp: rnd(.5, 1.3) * (i % 2 ? -1 : 1), ph: rnd(0, 6.3) })); });
     const pairs = [];
     for (let i = 0; i < 7; i++) pairs.push([ORDER[i], ORDER[(i + 1) % 7]]);
     pairs.push([6, 0], [3, 4], [5, 0], [1, 3]);
@@ -441,16 +483,29 @@ const Scene = (() => {
       L.c = [(A[0] + B[0]) * .3, (A[1] + B[1]) * .3, (A[2] + B[2]) * .5 + .35];
     });
     dust.length = 0;
-    for (let i = 0; i < 240; i++) dust.push({ p: [rnd(-1.5, 1.5) * rx, rnd(-1.4, 1.4) * ry, rnd(-.9, .9)],
-      v: [rnd(-.02, .02), rnd(-.02, .02), rnd(-.01, .01)], b: rnd(.1, .5), ph: rnd(0, 6.3) });
+    for (let i = 0; i < 420; i++){                    // a thin accretion disc of dust riding the ring
+      const a = rnd(0, 6.283), rr = 1 + rnd(-.32, .32) * (Math.random() < .7 ? .5 : 1.4);
+      dust.push({ a, rr, z: rnd(-.12, .12) + .3 * Math.sin(a * 2 + .6), w: rnd(.01, .035), b: rnd(.08, .45), ph: rnd(0, 6.3), disc: true });
+    }
+    for (let i = 0; i < 120; i++) dust.push({ p: [rnd(-1.6, 1.6) * rx, rnd(-1.5, 1.5) * ry, rnd(-1, 1)],
+      v: [rnd(-.02, .02), rnd(-.02, .02), rnd(-.01, .01)], b: rnd(.08, .35), ph: rnd(0, 6.3) });
   }
 
+  let vignette;
+  function buildVignette(){
+    vignette = document.createElement('canvas'); vignette.width = Math.ceil(W / 2); vignette.height = Math.ceil(H / 2);
+    const x = vignette.getContext('2d'), w = vignette.width, h = vignette.height;
+    const gr = x.createRadialGradient(w / 2, h * .46, Math.min(w, h) * .3, w / 2, h / 2, Math.max(w, h) * .72);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,3,.82)');
+    x.fillStyle = gr; x.fillRect(0, 0, w, h);
+  }
   function buildNebula(){
+    buildVignette();
     const w = Math.ceil(W / 3) + 1, h = Math.ceil(H / 3) + 1;
     nebula = document.createElement('canvas'); nebula.width = w; nebula.height = h;
     const x = nebula.getContext('2d');
-    const blobs = [[.22,.26,.75,[96,72,210],.24],[.82,.72,.62,[24,160,160],.15],[.5,.5,.95,[22,30,100],.32],
-                   [.72,.18,.38,[170,80,200],.08],[.26,.86,.5,[50,100,210],.13]];
+    const blobs = [[.2,.24,.7,[80,56,190],.2],[.84,.74,.58,[20,130,140],.12],[.5,.55,.9,[14,18,70],.3],
+                   [.7,.16,.34,[150,60,180],.06],[.3,.88,.45,[40,80,190],.09]];
     for (const [bx, by, br, [r, gg, b], a] of blobs){
       const R = br * Math.max(w, h), gr = x.createRadialGradient(bx * w, by * h, 0, bx * w, by * h, R);
       gr.addColorStop(0, `rgba(${r},${gg},${b},${a})`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
@@ -537,7 +592,12 @@ const Scene = (() => {
       g.globalAlpha = (.1 + (live ? .25 : 0)) * bright; g.strokeStyle = `rgb(${rgb})`; g.lineWidth = live ? 9 : 6; g.stroke();
       g.globalAlpha = (.55 + (live ? .4 : 0)) * bright; g.lineWidth = live ? 2 : 1.3; g.stroke();
       // bar beads
-      for (let b = 1; b < st.bars; b++){ const q = strPoint((acc + b) / total, turns, t); P(q[0], q[1], q[2]); blit(WHITE, _x, _y, 5 * _k, .45 * bright); }
+      const quarters = Math.round(st.bars * 4);
+      for (let b = 1; b < quarters; b++){                          // the string is marked in quarters; bar marks are brighter
+        const q = strPoint((acc + b / 4) / total, turns, t); P(q[0], q[1], q[2]);
+        const bar = b % 4 === 0;
+        blit(bar ? WHITE : glow(st.rgb), _x, _y, (bar ? 6 : 4) * _k, (bar ? .55 : .3) * bright);
+      }
       // knot
       const q = strPoint(u0, turns, t), q2 = strPoint(u0 + .004, turns, t);
       P(q2[0], q2[1], q2[2]); const ax = _x, ay = _y;
@@ -582,18 +642,21 @@ const Scene = (() => {
   function frame(now){
     const t = now / 1000, dt = Math.min(.05, Math.max(.001, t - last)); last = t;
     kickV *= Math.exp(-dt * 7); hatV *= Math.exp(-dt * 12);
-    const yaw = .15 * Math.sin(t * .085), pitch = .09 * Math.sin(t * .063 + 1) + kickV * .012;
+    camX += ((mouseX - .5) * .32 - camX) * Math.min(1, dt * 1.6);
+    camY += ((mouseY - .5) * .18 - camY) * Math.min(1, dt * 1.6);
+    const yaw = .1 * Math.sin(t * .085) + camX, pitch = .06 * Math.sin(t * .063 + 1) + camY + kickV * .012;
     cyw = Math.cos(yaw); syw = Math.sin(yaw); cpt = Math.cos(pitch); spt = Math.sin(pitch);
 
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    g.fillStyle = '#04050c'; g.fillRect(0, 0, W, H);
-    g.drawImage(nebula, -W * .08 - yaw * 70, -H * .08 - pitch * 50, W * 1.16, H * 1.16);
+    g.fillStyle = '#010105'; g.fillRect(0, 0, W, H);
+    g.globalAlpha = .62; g.drawImage(nebula, -W * .08 - yaw * 90, -H * .08 - pitch * 60, W * 1.16, H * 1.16); g.globalAlpha = 1;
     g.globalCompositeOperation = 'lighter';
 
     g.fillStyle = '#d4dcff';
     for (const s of stars){
       P(s.x, s.y, s.z); if (_x < -4 || _x > W + 4 || _y < -4 || _y > H + 4) continue;
       g.globalAlpha = Math.min(1, s.b * (.55 + .45 * Math.sin(t * s.f + s.ph)) * (1 + hatV * 1.8));
+      if (s.near){ blit(DUST, _x, _y, 10 * s.s * _k, g.globalAlpha * .8); continue; }
       const z = s.s * (_k + .4); g.fillRect(_x, _y, z, z);
     }
 
@@ -613,9 +676,9 @@ const Scene = (() => {
     }
 
     for (const d of dust){
-      d.p[0] += d.v[0] * dt; d.p[1] += d.v[1] * dt; d.p[2] += d.v[2] * dt;
-      P(d.p[0], d.p[1], d.p[2]);
-      blit(DUST, _x, _y, 7 * _k, d.b * (.5 + .5 * Math.sin(t * 1.7 + d.ph)) * (.4 + .6 * _k));
+      if (d.disc){ d.a += d.w * dt; P(Math.sin(d.a) * RX * d.rr, -Math.cos(d.a) * RY * d.rr, d.z); }
+      else { d.p[0] += d.v[0] * dt; d.p[1] += d.v[1] * dt; d.p[2] += d.v[2] * dt; P(d.p[0], d.p[1], d.p[2]); }
+      blit(DUST, _x, _y, 6 * _k, d.b * (.5 + .5 * Math.sin(t * 1.7 + d.ph)) * (.35 + .65 * Math.min(1, _k)));
     }
 
     g.lineWidth = 1;
@@ -687,7 +750,24 @@ const Scene = (() => {
     for (const n of sorted){
       const k = n.k, a = n.act, tonic = n.deg === 0;
       blit(n.glow, n.sx, n.sy, (70 + 110 * a) * k, .5 + .55 * a);
-      blit(WHITE, n.sx, n.sy, (14 + 26 * a) * k, .55 + .5 * a);
+      // electrons on tilted orbits give each neuron volume
+      for (const o of n.orbits){
+        const ang = o.ph + t * o.sp, ct = Math.cos(o.tilt), st2 = Math.sin(o.tilt), cr = Math.cos(o.rot), sr = Math.sin(o.rot);
+        g.beginPath();
+        for (let j = 0; j <= 36; j++){
+          const q = j / 36 * 6.283, lx = Math.cos(q) * o.r, ly = Math.sin(q) * o.r * ct, lz = Math.sin(q) * o.r * st2;
+          P(n.p[0] + lx * cr - ly * sr, n.p[1] + lx * sr + ly * cr, n.p[2] + lz); j ? g.lineTo(_x, _y) : g.moveTo(_x, _y);
+        }
+        g.globalAlpha = .07 + .1 * Math.min(1, a); g.strokeStyle = `rgb(${n.rgbs})`; g.lineWidth = .6; g.stroke();
+        const lx = Math.cos(ang) * o.r, ly = Math.sin(ang) * o.r * ct, lz = Math.sin(ang) * o.r * st2;
+        P(n.p[0] + lx * cr - ly * sr, n.p[1] + lx * sr + ly * cr, n.p[2] + lz);
+        blit(n.glow, _x, _y, 12 * _k, .7); blit(WHITE, _x, _y, 3.5 * _k, .9 * (.5 + .5 * Math.min(1, _k)));
+      }
+      g.globalCompositeOperation = 'source-over';
+      const sz = (15 + 7 * Math.min(1, a)) * k;
+      g.globalAlpha = .92; g.drawImage(sphere(n.rgb), n.sx - sz / 2, n.sy - sz / 2, sz, sz);
+      g.globalCompositeOperation = 'lighter';
+      blit(WHITE, n.sx - sz * .14, n.sy - sz * .16, sz * (.5 + .5 * a), .35 + .5 * a);
       g.globalAlpha = .18 + .35 * Math.min(1, a); g.strokeStyle = `rgb(${n.rgbs})`; g.lineWidth = .8;
       g.beginPath(); g.arc(n.sx, n.sy, (19 + 5 * Math.sin(t * 2 + n.slot)) * k, 0, 6.283); g.stroke();
       g.globalAlpha = .12 + .2 * Math.min(1, a);
@@ -697,7 +777,7 @@ const Scene = (() => {
     }
 
     if (kickV > .01){ blit(DUST, cx, cy, Math.min(W, H) * (.5 + .5 * (1 - kickV)), kickV * .5);
-      g.globalAlpha = kickV * .35; g.strokeStyle = 'rgb(200,215,255)'; g.lineWidth = 1.5;
+      g.globalAlpha = kickV * kickV * .2; g.strokeStyle = 'rgb(200,215,255)'; g.lineWidth = 1.2;
       g.beginPath(); g.arc(cx, cy, Math.min(W, H) * (.12 + .3 * (1 - kickV)), 0, 6.283); g.stroke(); }
     drawString(t);
 
@@ -721,10 +801,11 @@ const Scene = (() => {
       }
     }
 
-    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.drawImage(vignette, 0, 0, W, H);
     requestAnimationFrame(frame);
   }
 
+  addEventListener('pointermove', e => { mouseX = e.clientX / innerWidth; mouseY = e.clientY / innerHeight; });
   build(); resize();
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
@@ -908,7 +989,7 @@ cv.addEventListener('pointermove', e => {
     if (!dr.moved){ if (Math.hypot(dx, dy) < 8 || dr.editing) return; dr.moved = true; clearTimeout(dr.timer); }
     const along = dx * dr.tx + dy * dr.ty, across = Math.abs(dx * -dr.ty + dy * dr.tx);
     dr.x = e.clientX; dr.y = e.clientY; dr.untie = across > 80;
-    const bars = Math.max(1, Math.min(8, dr.bars0 + Math.round(along / 22)));
+    const bars = Math.max(.25, Math.min(8, Math.round((dr.bars0 + along / 44) * 4) / 4));   // moves in quarters of a bar
     const room = 32 - (totalBars() - prog.steps[dr.i].bars);
     prog.steps[dr.i].bars = Math.min(bars, room);
     return;
@@ -1124,14 +1205,14 @@ if (Midi.outId && Midi.supported && navigator.permissions) navigator.permissions
 /* filter pad: x = cutoff, y = resonance (top = more) ; double-click opens it again */
 function paintFilter(){
   const { x, y } = Synth.filt, dot = $('xyDot');
-  dot.style.left = (6 + x * 88) + '%'; dot.style.top = (88 - y * 76) + '%';
+  dot.style.left = (22 + x * 56) + '%'; dot.style.top = (78 - y * 56) + '%';
   $('xy').style.setProperty('--fx', (x * 100) + '%'); dot.style.setProperty('--fy', y);
 }
 const xyBox = $('xyBox');
 let xyDrag = false;
 function xyAt(e){
   const r = $('xy').getBoundingClientRect();
-  Synth.setFilter((e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height); paintFilter();
+  Synth.setFilter(((e.clientX - r.left) / r.width - .22) / .56, 1 - ((e.clientY - r.top) / r.height - .22) / .56); paintFilter();
 }
 xyBox.addEventListener('pointerdown', e => { e.preventDefault(); xyBox.setPointerCapture(e.pointerId); xyDrag = true; xyAt(e); });
 xyBox.addEventListener('pointermove', e => { if (xyDrag) xyAt(e); });
