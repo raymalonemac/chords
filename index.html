@@ -1942,17 +1942,17 @@ CHAMBERS.beat = function(){
     g.strokeStyle = cOn ? 'rgba(98,230,214,.5)' : 'rgba(170,185,255,.25)'; g.lineWidth = 1;
     g.beginPath(); g.ellipse(cx, cy, 26, 26 * .45, t * .5, 0, TAU); g.stroke();
 
-    // swing: an arc of warm light along the front, with a bead you slide
+    // swing: an arc of violet light along the front, with a bead you slide
     const sa = SW0 - beat.swing * (SW0 - SW1), arcP = a => [cx + Math.cos(a) * R * SWR, cy + Math.sin(a) * R * SWR * SQ];
-    g.strokeStyle = 'rgba(255,200,150,.14)'; g.lineWidth = 1; g.setLineDash([2, 6]);
+    g.strokeStyle = 'rgba(175,140,255,.18)'; g.lineWidth = 1; g.setLineDash([2, 6]);
     g.beginPath(); for (let k = 0; k <= 40; k++){ const [x, y] = arcP(SW0 - k / 40 * (SW0 - SW1)); k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); g.setLineDash([]);
-    g.strokeStyle = 'rgba(255,200,150,.75)'; g.lineWidth = 2;
+    g.strokeStyle = 'rgba(185,150,255,.85)'; g.lineWidth = 2;
     g.beginPath(); for (let k = 0; k <= 30; k++){ const [x, y] = arcP(SW0 - k / 30 * (SW0 - sa)); k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
-    const [bx, by] = arcP(sa); glowAt(bx, by, 26, [255, 200, 150], .6);
-    g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff3e6'; g.beginPath(); g.arc(bx, by, 6, 0, TAU); g.fill(); g.globalCompositeOperation = 'lighter';
+    const [bx, by] = arcP(sa); glowAt(bx, by, 26, [165, 120, 255], .7);
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = '#f1e9ff'; g.beginPath(); g.arc(bx, by, 6, 0, TAU); g.fill(); g.globalCompositeOperation = 'lighter';
     // end marks: an even pair (straight) and a lopsided pair (shuffled)
     const [lx, ly] = arcP(SW0 + .1), [rx, ry] = arcP(SW1 - .1);
-    g.fillStyle = 'rgba(255,220,190,.6)';
+    g.fillStyle = 'rgba(200,180,255,.7)';
     [[lx - 8, ly], [lx + 2, ly], [rx - 6, ry], [rx + 9, ry]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 2, 0, TAU); g.fill(); });
 
     // a whisper of a name on hover
