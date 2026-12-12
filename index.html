@@ -437,7 +437,7 @@ const Synth = (() => {
     applyMix();
     comp.connect(ctx.destination);
     audioNow = () => ctx.currentTime; bpmNow = arp.bpm;
-    await ctx.resume();
+    const r = ctx.resume(); if (r && r.catch) r.catch(() => {});   // never block on resume (Safari can stall it during a full-screen change)
   }
   const osc = (type, f, det, dest, t) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(dest); o.start(t); return o; };
   const lowpass = (q = .6) => { const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.Q.value = q; return l; };
@@ -1646,7 +1646,8 @@ function paintMixGlyph(){
 $('startBtn').addEventListener('click', async () => {
   const d = document.documentElement, fs = d.requestFullscreen || d.webkitRequestFullscreen;   // must run inside the click, before any await
   if (fs && !(document.fullscreenElement || document.webkitFullscreenElement)) try { const r = fs.call(d, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (_) {}
-  await Synth.init(); $('start').classList.add('gone');
+  $('start').classList.add('gone');                         // enter right away, whatever happens next
+  try { if (!Synth.ready) await Synth.init(); } catch (e) { console.warn('audio', e); }
 });
 
 load();
