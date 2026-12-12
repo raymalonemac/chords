@@ -142,6 +142,7 @@ body.weaving #bClear{display:flex}
 <nav id="weavebar">
   <button class="ib" id="bWeave" aria-label="Weave"><small>weave</small><svg viewBox="0 0 24 24"><path class="stroke" d="M3 14c0-7 18-7 18 0s-18 7-18 0"/><circle cx="12" cy="9" r="2.4" class="lit"/></svg></button>
   <button class="ib" id="bPlay" aria-label="Play"><small>play</small><svg viewBox="0 0 24 24" id="gPlay"></svg></button>
+  <button class="ib" id="bSave" aria-label="Save as MIDI file"><small>save midi</small><svg viewBox="0 0 24 24"><path class="stroke" d="M12 4v10M7.5 9.5L12 14l4.5-4.5"/><path class="stroke" d="M5 15.5v3h14v-3"/><circle cx="12" cy="4" r="1.3" class="lit"/></svg></button>
   <button class="ib" id="bMidi" aria-label="MIDI out"><small>midi</small><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="stroke"/><circle cx="7.5" cy="11" r="1.2" class="lit"/><circle cx="9" cy="7.6" r="1.2" class="lit"/><circle cx="12" cy="6.4" r="1.2" class="lit"/><circle cx="15" cy="7.6" r="1.2" class="lit"/><circle cx="16.5" cy="11" r="1.2" class="lit"/><path class="stroke" d="M10.5 18h3"/></svg></button>
   <button class="ib" id="bClear" aria-label="Untie all"><small>untie all</small><svg viewBox="0 0 24 24"><path class="stroke" d="M6 6l12 12M18 6L6 18"/></svg></button>
 </nav>
@@ -1148,7 +1149,7 @@ function paintWeave(){
   $('bPlay').classList.toggle('on', prog.playing);
   document.body.classList.toggle('weaving', prog.weaving);
   $('gPlay').innerHTML = prog.playing ? '<rect x="7" y="7" width="10" height="10" rx="2" class="lit"/>' : '<path d="M8 5.5v13l11-6.5z" class="lit"/>';
-  $('bPlay').style.opacity = prog.steps.length ? '' : '.35';
+  $('bPlay').style.opacity = $('bSave').style.opacity = prog.steps.length ? '' : '.35';
   const hint = $('hint');
   hint.textContent = prog.edit != null ? 'reshaping a knot · try lights and bends, the last one stays · tap the knot or esc when done'
                   : prog.weaving ? 'touch lights to tie knots · drag a knot along to hold it longer · pull it away to untie · hold a knot to reshape it'
@@ -1158,6 +1159,64 @@ function paintWeave(){
 }
 $('bWeave').onclick = () => { prog.weaving = !prog.weaving; paintWeave(); };
 $('bPlay').onclick  = () => { if (Synth.ready) setPlaying(!prog.playing); };
+
+/* ---- save the string as a Standard MIDI File: tempo track, chords, drums ---- */
+function buildMidiFile(){
+  const PPQ = 480, beat = b => Math.round(b * PPQ);
+  const vlq = n => { const out = [n & 0x7F]; while ((n >>= 7)) out.unshift((n & 0x7F) | 0x80); return out; };
+  const track = evs => {
+    evs.sort((a, b) => a.t - b.t || a.o - b.o);           // note-offs before note-ons at the same tick
+    const bytes = []; let last = 0;
+    evs.forEach(e => { bytes.push(...vlq(e.t - last), ...e.d); last = e.t; });
+    bytes.push(0, 0xFF, 0x2F, 0);
+    return [0x4D,0x54,0x72,0x6B, (bytes.length >>> 24) & 255, (bytes.length >>> 16) & 255, (bytes.length >>> 8) & 255, bytes.length & 255, ...bytes];
+  };
+  const name = txt => { const b = [...new TextEncoder().encode(txt)]; return { t: 0, o: -1, d: [0xFF, 0x03, ...vlq(b.length), ...b] }; };
+  const note = (evs, ch, m, on, off, vel) => {
+    evs.push({ t: beat(on), o: 1, d: [0x90 | ch, m, vel] });
+    evs.push({ t: beat(off), o: 0, d: [0x80 | ch, m, 0] });
+  };
+
+  const usec = Math.round(60e6 / arp.bpm);
+  const meta = [name('Synapse'),
+    { t: 0, o: -1, d: [0xFF, 0x51, 3, (usec >> 16) & 255, (usec >> 8) & 255, usec & 255] },
+    { t: 0, o: -1, d: [0xFF, 0x58, 4, 4, 2, 24, 8] }];
+
+  const ch = Midi.ch, chords = [name('Chords')], drums = [name('Drums')];
+  let at = 0;
+  prog.steps.forEach(st => {
+    const len = st.bars * 4;                                   // in beats
+    const c = Harmony.blend(Harmony.chord(state.key, state.mode, st.deg), st.bead);
+    const v = Harmony.voice(c, state.oct, state.inv);
+    note(chords, ch, v.bass, at, at + len, 72);
+    if (!arpOn()){
+      v.notes.forEach((m, i) => note(chords, ch, m, at + (arp.mode === 1 ? .1 * (i + 1) : 0), at + len, 100));
+    } else {
+      const seq = pattern(v.notes);
+      for (let k = 0; k * .25 < len - 1e-6; k++){
+        const m = PULSES[arp.mode] === 'scatter' ? seq[(Math.random() * seq.length) | 0] : seq[k % seq.length];
+        note(chords, ch, m, at + k * .25, at + k * .25 + .21, 92);
+      }
+    }
+    at += len;
+  });
+  for (let b = 0; b < at - 1e-6; b++){
+    note(drums, 9, 36, b, b + .2, b % 4 === 0 ? 127 : 104);         // kick on every beat
+    if (b + .5 < at) note(drums, 9, 42, b + .5, b + .6, 118);      // hi-hat between
+  }
+  const head = [0x4D,0x54,0x68,0x64, 0,0,0,6, 0,1, 0,3, (PPQ >> 8) & 255, PPQ & 255];
+  return new Uint8Array([...head, ...track(meta), ...track(chords), ...track(drums)]);
+}
+$('bSave').onclick = () => {
+  if (!prog.steps.length) return;
+  const blob = new Blob([buildMidiFile()], { type: 'audio/midi' });
+  const a = document.createElement('a'), d = new Date(), pad = n => String(n).padStart(2, '0');
+  a.href = URL.createObjectURL(blob);
+  a.download = `synapse-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.mid`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  const b = $('bSave'); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 700);
+};
 const confirmEl = $('confirm');
 $('bClear').onclick = () => { if (prog.steps.length) confirmEl.classList.add('open'); };
 $('cCancel').onclick = () => confirmEl.classList.remove('open');
