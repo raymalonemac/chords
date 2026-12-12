@@ -1643,7 +1643,11 @@ function paintMixGlyph(){
   $('gMix').innerHTML = keys.map((k, i) => { const h = 3 + m[k] * 16; return `<rect x="${3.5 + i * 5}" y="${21 - h}" width="2.4" height="${h}" rx="1.2" class="lit" style="opacity:${.35 + m[k] * .65}"/>`; }).join('');
 }
 
-$('startBtn').addEventListener('click', async () => { await Synth.init(); $('start').classList.add('gone'); });
+$('startBtn').addEventListener('click', async () => {
+  const d = document.documentElement, fs = d.requestFullscreen || d.webkitRequestFullscreen;   // must run inside the click, before any await
+  if (fs && !(document.fullscreenElement || document.webkitFullscreenElement)) try { const r = fs.call(d, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (_) {}
+  await Synth.init(); $('start').classList.add('gone');
+});
 
 load();
 paintAll();
