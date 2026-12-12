@@ -37,6 +37,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 @keyframes heart{0%,100%{box-shadow:inset 0 0 16px rgba(98,230,214,.45),0 0 26px rgba(98,230,214,.3)}50%{box-shadow:inset 0 0 22px rgba(98,230,214,.7),0 0 44px rgba(98,230,214,.55)}}
 #bClear{--tilt:-30deg}
 #bUndo{--tilt:40deg}
+#bFull{--tilt:-50deg}
+.recDot{fill:#ff6b7d;filter:drop-shadow(0 0 4px rgba(255,90,110,.9));transition:all .3s}
+#bRec.rec{box-shadow:inset 0 0 18px rgba(255,90,110,.55),0 0 34px rgba(255,80,100,.45);animation:drift 7s ease-in-out infinite,recpulse 1.2s ease-in-out infinite}
+@keyframes recpulse{50%{box-shadow:inset 0 0 26px rgba(255,90,110,.8),0 0 50px rgba(255,80,100,.65)}}
+#bRec.rec .recDot{r:5;fill:#ffd0d6}
+#recTime{position:absolute;top:calc(100% + 12px);left:50%;transform:translateX(-50%);font:500 10px/1 var(--mono);letter-spacing:.2em;color:#ffb3bd;text-shadow:0 0 10px rgba(255,90,110,.8);white-space:nowrap}
 .ib.dimmed{opacity:.35}
 #bClear svg .stroke{stroke:#ff9aa5}
 #bClear{display:none}
@@ -251,8 +257,10 @@ body.weaving #bClear{display:flex}
 <div id="hint">touch a light · around it, colour bends</div>
 
 <nav id="weavebar">
+  <button class="ib" id="bFull" aria-label="Full screen"><small>full screen</small><svg viewBox="0 0 24 24" id="gFull"></svg></button>
   <button class="ib" id="bWeave" aria-label="Weave"><small>weave</small><svg viewBox="0 0 24 24"><path class="stroke" d="M3 14c0-7 18-7 18 0s-18 7-18 0"/><circle cx="12" cy="9" r="2.4" class="lit"/></svg></button>
   <button class="ib" id="bPlay" aria-label="Play"><small>play</small><svg viewBox="0 0 24 24" id="gPlay"></svg></button>
+  <button class="ib" id="bRec" aria-label="Record"><small>record</small><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" class="stroke" opacity=".5"/><circle cx="12" cy="12" r="4.2" class="recDot"/></svg><span id="recTime"></span></button>
   <button class="ib" id="bSave" aria-label="Save as MIDI file"><small>save midi</small><svg viewBox="0 0 24 24"><path class="stroke" d="M12 4v10M7.5 9.5L12 14l4.5-4.5"/><path class="stroke" d="M5 15.5v3h14v-3"/><circle cx="12" cy="4" r="1.3" class="lit"/></svg></button>
   <button class="ib" id="bMidi" aria-label="MIDI out"><small>midi</small><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="stroke"/><circle cx="7.5" cy="11" r="1.2" class="lit"/><circle cx="9" cy="7.6" r="1.2" class="lit"/><circle cx="12" cy="6.4" r="1.2" class="lit"/><circle cx="15" cy="7.6" r="1.2" class="lit"/><circle cx="16.5" cy="11" r="1.2" class="lit"/><path class="stroke" d="M10.5 18h3"/></svg></button>
   <button class="ib dimmed" id="bUndo" aria-label="Undo"><small>undo</small><svg viewBox="0 0 24 24"><path class="stroke" d="M19 15.5A7.5 7.5 0 1 1 15.8 5.6" opacity=".9"/><circle cx="15.8" cy="5.6" r="2" class="lit"/><circle cx="19" cy="15.5" r="1" class="lit" opacity=".5"/></svg></button>
@@ -409,7 +417,7 @@ function midiHit(note, vel, t){
 function midiPanic(){ if (!Midi.out) return; mSend([0xB0 | Midi.ch, 123, 0]); mSend([0xB0 | Midi.ch, 120, 0]); mSend([0xB9, 123, 0]); }
 
 const Synth = (() => {
-  let ctx, bus, dry, noise, lpf, lpfNode, current = 0;
+  let ctx, bus, dry, noise, lpf, lpfNode, tap, current = 0;
   const filt = { x: 1, y: .12 };
   // mixer levels 0..1 (what the light pillars show)
   const mix = { synth: .8, drums: .8, reverb: .5, delay: .25, fb: .4, div: .75 };
@@ -465,6 +473,7 @@ const Synth = (() => {
     dlTone.connect(lpfIn()); dlTone.connect(send);
     applyMix();
     comp.connect(ctx.destination);
+    tap = ctx.createMediaStreamDestination(); comp.connect(tap);   // for recording
     audioNow = () => ctx.currentTime; bpmNow = arp.bpm;
     const r = ctx.resume(); if (r && r.catch) r.catch(() => {});   // never block on resume (Safari can stall it during a full-screen change)
   }
@@ -658,7 +667,7 @@ const Synth = (() => {
     a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.64 * hv, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
     n.connect(hp); hp.connect(bp); bp.connect(a); a.connect(dry); n.start(t); n.stop(t + .09);
   }
-  return { init, note, blip, kick, snare, hat, drumLv, setFilter, filt, mix, setMix, syncTempo, COUNT,
+  return { init, note, blip, kick, snare, hat, drumLv, stream: () => tap && tap.stream, decode: ab => ctx.decodeAudioData(ab), setFilter, filt, mix, setMix, syncTempo, COUNT,
     get now(){ return ctx ? ctx.currentTime : 0; },
     get ready(){ return !!ctx; },
     get voice(){ return current; }, set voice(i){ current = i; } };
@@ -1343,6 +1352,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape'){ closeChamber(); if (prog.edit != null) exitEdit(); confirmEl.classList.remove('open'); midiSheet.classList.remove('open'); return closeSheet(); }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); e.shiftKey ? redoStep() : undoStep(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y'){ e.preventDefault(); redoStep(); return; }
+  if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.repeat && Synth.ready && !document.querySelector('.sheet.open:not(#start)')){ toggleRecord(); return; }
   if (e.key === ' ' && Synth.ready){ e.preventDefault(); setPlaying(!prog.playing); return; }
   if (e.repeat || !Synth.ready || document.querySelector('.sheet.open:not(#start)')) return;
   const d = LETTERS.indexOf(e.key.toLowerCase());
@@ -1550,6 +1560,84 @@ function toast(msg, bad){
   const t = $('toast'); t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600);
 }
+async function saveBlob(blob, name, desc, mime, ext){
+  if (window.showSaveFilePicker){                       // Chrome / Edge: a real save dialog (also works in full screen)
+    try {
+      const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: desc, accept: { [mime]: [ext] } }] });
+      const w = await h.createWritable(); await w.write(blob); await w.close(); toast('saved'); return;
+    } catch (err){ if (err && err.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+  toast('saved to downloads');
+}
+const stamp = () => { const d = new Date(), pad = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; };
+
+/* record: everything you hear, saved as a WAV when you stop */
+const rec = { mr: null, chunks: [], t0: 0, tick: null };
+function wavFrom(buf){
+  const ch = Math.min(2, buf.numberOfChannels), n = buf.length, sr = buf.sampleRate, out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const str = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); str(8, 'WAVE'); str(12, 'fmt '); out.setUint32(16, 16, true);
+  out.setUint16(20, 1, true); out.setUint16(22, ch, true); out.setUint32(24, sr, true); out.setUint32(28, sr * ch * 2, true);
+  out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, n * ch * 2, true);
+  const data = [...Array(ch)].map((_, c) => buf.getChannelData(c)); let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++){ const v = Math.max(-1, Math.min(1, data[c][i])); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7FFF, true); o += 2; }
+  return new Blob([out.buffer], { type: 'audio/wav' });
+}
+function paintRec(){
+  const on = !!rec.mr; $('bRec').classList.toggle('rec', on);
+  clearInterval(rec.tick);
+  if (on){ const upd = () => { const s = Math.floor((performance.now() - rec.t0) / 1000); $('recTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }; upd(); rec.tick = setInterval(upd, 500); }
+  else $('recTime').textContent = '';
+}
+function toggleRecord(){
+  if (!Synth.ready || !window.MediaRecorder){ toast('recording is not available here', true); return; }
+  if (rec.mr){ rec.mr.stop(); return; }
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+  const mr = new MediaRecorder(Synth.stream(), mime ? { mimeType: mime, audioBitsPerSecond: 256000 } : {});
+  rec.chunks = [];
+  mr.ondataavailable = e => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+  mr.onstop = async () => {
+    rec.mr = null; paintRec();
+    const raw = new Blob(rec.chunks, { type: mr.mimeType || 'audio/webm' });
+    toast('preparing the recording');
+    try {
+      const buf = await Synth.decode(await raw.arrayBuffer());
+      await saveBlob(wavFrom(buf), `synapse-${stamp()}.wav`, 'WAV audio', 'audio/wav', '.wav');
+    } catch (err){                                         // if the browser cannot decode its own recording, keep the original
+      console.warn(err);
+      const ext = raw.type.includes('mp4') ? '.m4a' : '.webm';
+      await saveBlob(raw, `synapse-${stamp()}${ext}`, 'Audio', raw.type.split(';')[0], ext);
+    }
+  };
+  mr.start(250); rec.mr = mr; rec.t0 = performance.now(); paintRec(); toast('recording');
+}
+$('bRec').onclick = e => { e.stopPropagation(); toggleRecord(); };
+
+/* full screen */
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function paintFull(){
+  const on = !!fsEl();
+  $('gFull').innerHTML = on
+    ? '<path class="stroke" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
+    : '<path class="stroke" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="1.4" class="lit"/>';
+  $('bFull').classList.toggle('on', on);
+}
+$('bFull').onclick = e => {
+  e.stopPropagation();
+  const d = document.documentElement;
+  try {
+    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else { const r = (d.requestFullscreen || d.webkitRequestFullscreen).call(d); if (r && r.catch) r.catch(() => {}); }
+  } catch (_) {}
+};
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, paintFull));
+if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) $('bFull').style.display = 'none';
+paintFull();
+
 $('bSave').onclick = async e => {
   e.stopPropagation();
   if (!prog.steps.length){ toast('tie some knots first'); return; }
@@ -1559,17 +1647,7 @@ $('bSave').onclick = async e => {
   try { bytes = buildMidiFile(); } catch (err){ console.error(err); toast('could not build the file', true); return; }
   const blob = new Blob([bytes], { type: 'audio/midi' });
   const b = $('bSave'); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 900);
-  if (window.showSaveFilePicker){                       // Chrome / Edge: a real save dialog (also works in full screen)
-    try {
-      const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'MIDI file', accept: { 'audio/midi': ['.mid'] } }] });
-      const w = await h.createWritable(); await w.write(blob); await w.close(); toast('saved'); return;
-    } catch (err){ if (err && err.name === 'AbortError') return; }
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name; a.rel = 'noopener';
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 8000);
-  toast('saved to downloads');
+  await saveBlob(blob, name, 'MIDI file', 'audio/midi', '.mid');
 };
 const confirmEl = $('confirm');
 $('bClear').onclick = () => { if (prog.steps.length) confirmEl.classList.add('open'); };
