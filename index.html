@@ -304,6 +304,21 @@ body.weaving #bClear{display:flex}
     <button class="pill" id="startBtn">Enter</button>
   </div>
 </div>
+<script>
+/* Enter: kept separate and first, so nothing else on the page can block it */
+(function () {
+  var btn = document.getElementById('startBtn'), ov = document.getElementById('start');
+  function enter() {
+    if (window.__entered) return; window.__entered = true;
+    var d = document.documentElement, fs = d.requestFullscreen || d.webkitRequestFullscreen || d.webkitRequestFullScreen;
+    try { if (fs && !(document.fullscreenElement || document.webkitFullscreenElement)) { var r = fs.call(d); if (r && r.catch) r.catch(function () {}); } } catch (e) {}
+    ov.classList.add('gone');
+    try { if (window.__startAudio) window.__startAudio(); } catch (e) {}
+  }
+  btn.addEventListener('click', enter);
+  document.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !window.__entered) { e.preventDefault(); enter(); } });
+})();
+</script>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -1643,12 +1658,8 @@ function paintMixGlyph(){
   $('gMix').innerHTML = keys.map((k, i) => { const h = 3 + m[k] * 16; return `<rect x="${3.5 + i * 5}" y="${21 - h}" width="2.4" height="${h}" rx="1.2" class="lit" style="opacity:${.35 + m[k] * .65}"/>`; }).join('');
 }
 
-$('startBtn').addEventListener('click', async () => {
-  const d = document.documentElement, fs = d.requestFullscreen || d.webkitRequestFullscreen;   // must run inside the click, before any await
-  if (fs && !(document.fullscreenElement || document.webkitFullscreenElement)) try { const r = fs.call(d, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (_) {}
-  $('start').classList.add('gone');                         // enter right away, whatever happens next
-  try { if (!Synth.ready) await Synth.init(); } catch (e) { console.warn('audio', e); }
-});
+window.__startAudio = () => { if (!Synth.ready) Synth.init().catch(e => console.warn('audio', e)); };
+if (window.__entered) window.__startAudio();
 
 load();
 paintAll();
