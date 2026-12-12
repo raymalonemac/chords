@@ -53,8 +53,15 @@ body.weaving #bClear{display:flex}
 .ib .stroke{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .swatch{width:22px;height:22px;border-radius:50%;background:var(--key);box-shadow:0 0 14px var(--key),inset -3px -4px 8px rgba(0,0,0,.35)}
 .swatch.dark{box-shadow:0 0 6px var(--key),inset -6px -7px 9px rgba(0,0,0,.65);opacity:.8}
-.tdot{width:9px;height:9px;border-radius:50%;background:var(--ink);box-shadow:0 0 8px var(--ink);margin:7px 0 8px;animation:tick var(--beat,.55s) ease-out infinite}
-@keyframes tick{0%{opacity:1;transform:scale(1.25)}60%,100%{opacity:.18;transform:scale(.8)}}
+.beamBox{width:170px;height:60px;display:flex;flex-direction:column;justify-content:center;gap:9px;padding:0 14px;cursor:ew-resize;touch-action:none;border-radius:14px}
+.beamBox:hover{background:rgba(160,175,255,.06)}
+.beamTrack{position:relative;height:14px;display:flex;align-items:center}
+.beamTrack::before{content:"";position:absolute;left:0;right:0;height:1px;background:var(--line)}
+.beam{position:relative;height:3px;border-radius:3px;background:linear-gradient(90deg,rgba(98,230,214,.25),#dff8ff);
+  box-shadow:0 0 10px rgba(140,220,255,.75),0 0 22px rgba(120,160,255,.45);animation:tick var(--beat,.55s) ease-out infinite}
+.beam::after{content:"";position:absolute;right:-5px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 12px #bfe9ff,0 0 3px #fff}
+.beamBox small{font:500 8px/1 var(--mono);letter-spacing:.18em;color:var(--faint);text-align:center}
+@keyframes tick{0%{opacity:1;filter:brightness(1.6)}70%,100%{opacity:.5;filter:brightness(1)}}
 .sep{width:1px;margin:16px 2px;background:var(--line)}
 
 /* full-screen sheets */
@@ -110,7 +117,7 @@ body.weaving #bClear{display:flex}
   <button class="ib" id="bVoice"><svg viewBox="0 0 24 24" id="gVoice"></svg><small>voice</small></button>
   <div class="sep"></div>
   <button class="ib" id="bPulse"><svg viewBox="0 0 24 24" id="gPulse"></svg><small>pulse</small></button>
-  <button class="ib" id="bTempo"><span class="tdot" id="gTempo"></span><small id="vTempo">108</small></button>
+  <div class="beamBox" id="beamBox" aria-label="Tempo: drag to stretch"><div class="beamTrack"><div class="beam" id="beam"></div></div><small>tempo</small></div>
 </nav>
 
 <div class="sheet" id="sheet">
@@ -195,7 +202,7 @@ const rgbOfPc = (pc, q = 'maj') => hsl(hueOf(pc), LOOK[q][0], LOOK[q][1]);
 
 /* ===================== SYNTH ===================== */
 const Synth = (() => {
-  let ctx, bus, current = 0;
+  let ctx, bus, dry, noise, current = 0;
   const COUNT = 4;
 
   function impulse(sec, decay){
@@ -213,6 +220,9 @@ const Synth = (() => {
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
     const verb = ctx.createConvolver(); verb.buffer = impulse(3.4, 2.8);
     bus.connect(comp); bus.connect(send); send.connect(hp); hp.connect(verb); verb.connect(comp);
+    dry = ctx.createGain(); dry.gain.value = .8; dry.connect(comp);
+    const hatSend = ctx.createGain(); hatSend.gain.value = .12; dry.connect(hatSend); hatSend.connect(hp);
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     comp.connect(ctx.destination);
     await ctx.resume();
   }
@@ -264,7 +274,23 @@ const Synth = (() => {
     }};
   }
   const blip = (midi, vel, when, dur) => note(midi, vel, when).stop(when + dur);
-  return { init, note, blip, COUNT,
+  function kick(t){
+    const o = ctx.createOscillator(), a = ctx.createGain();
+    o.frequency.setValueAtTime(155, t); o.frequency.exponentialRampToValueAtTime(42, t + .13);
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(1, t + .003); a.gain.exponentialRampToValueAtTime(.001, t + .42);
+    o.connect(a); a.connect(dry); o.start(t); o.stop(t + .45);
+    const c = ctx.createBufferSource(), cf = ctx.createBiquadFilter(), ca = ctx.createGain();   // soft click
+    c.buffer = noise; cf.type = 'highpass'; cf.frequency.value = 2500;
+    ca.gain.setValueAtTime(.25, t); ca.gain.exponentialRampToValueAtTime(.001, t + .012);
+    c.connect(cf); cf.connect(ca); ca.connect(dry); c.start(t); c.stop(t + .02);
+  }
+  function hat(t){
+    const n = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), bp = ctx.createBiquadFilter(), a = ctx.createGain();
+    n.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 7000; bp.type = 'bandpass'; bp.frequency.value = 10000; bp.Q.value = .8;
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.32, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
+    n.connect(hp); hp.connect(bp); bp.connect(a); a.connect(dry); n.start(t); n.stop(t + .09);
+  }
+  return { init, note, blip, kick, hat, COUNT,
     get now(){ return ctx ? ctx.currentTime : 0; },
     get ready(){ return !!ctx; },
     get voice(){ return current; }, set voice(i){ current = i; } };
@@ -277,7 +303,7 @@ const Scene = (() => {
   const CAM = 3.2;
   let W, H, DPR, cx, cy, S, R0, SP;
   let cyw = 1, syw = 0, cpt = 1, spt = 0, _x = 0, _y = 0, _k = 1, _z = 0;
-  let nebula, last = 0, ambientT = 0, touchFn = () => [], soundFn = () => [], progFn = () => null, RX = 1, RY = 1;
+  let kickV = 0, hatV = 0, nebula, last = 0, ambientT = 0, touchFn = () => [], soundFn = () => [], progFn = () => null, RX = 1, RY = 1;
   const knots = [];
   const neurons = [], stars = [], dust = [], pulses = [], sparks = [], links = [], rings = new Map(), glowCache = new Map();
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -451,6 +477,12 @@ const Scene = (() => {
       const kx = untie ? pr.drag.x : _x, ky = untie ? pr.drag.y : _y;
       knots.push({ i, x: _x, y: _y, tx: (ax - _x) / tl, ty: (ay - _y) / tl });
       const pulse = live ? .3 * Math.max(0, Math.sin(t * 8)) : 0;
+      if (pr.edit === i){
+        for (let r = 0; r < 2; r++){ const ph = (t * 1.4 + r * .5) % 1;
+          g.globalAlpha = (1 - ph) * .8; g.strokeStyle = `rgb(${rgb})`; g.lineWidth = 1.5;
+          g.beginPath(); g.arc(_x, _y, (12 + 30 * ph) * _k, 0, 6.283); g.stroke(); }
+        blit(glow(st.rgb), _x, _y, 90 * _k, .55 + .2 * Math.sin(t * 5));
+      }
       blit(glow(st.rgb), kx, ky, (34 + 20 * pulse) * _k * (untie ? .7 : 1), untie ? .35 : .95);
       blit(WHITE, kx, ky, 9 * _k, untie ? .3 : .9);
       g.globalAlpha = untie ? .3 : .8; g.strokeStyle = `rgb(${rgb})`; g.lineWidth = 1.2;
@@ -479,7 +511,8 @@ const Scene = (() => {
 
   function frame(now){
     const t = now / 1000, dt = Math.min(.05, Math.max(.001, t - last)); last = t;
-    const yaw = .15 * Math.sin(t * .085), pitch = .09 * Math.sin(t * .063 + 1);
+    kickV *= Math.exp(-dt * 7); hatV *= Math.exp(-dt * 12);
+    const yaw = .15 * Math.sin(t * .085), pitch = .09 * Math.sin(t * .063 + 1) + kickV * .012;
     cyw = Math.cos(yaw); syw = Math.sin(yaw); cpt = Math.cos(pitch); spt = Math.sin(pitch);
 
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
@@ -490,7 +523,7 @@ const Scene = (() => {
     g.fillStyle = '#d4dcff';
     for (const s of stars){
       P(s.x, s.y, s.z); if (_x < -4 || _x > W + 4 || _y < -4 || _y > H + 4) continue;
-      g.globalAlpha = s.b * (.55 + .45 * Math.sin(t * s.f + s.ph));
+      g.globalAlpha = Math.min(1, s.b * (.55 + .45 * Math.sin(t * s.f + s.ph)) * (1 + hatV * 1.8));
       const z = s.s * (_k + .4); g.fillRect(_x, _y, z, z);
     }
 
@@ -593,6 +626,9 @@ const Scene = (() => {
       if (tonic){ g.globalAlpha *= .6; g.beginPath(); g.arc(n.sx, n.sy, (29 + 4 * Math.sin(t * 1.4)) * k, 0, 6.283); g.stroke(); } // home neuron: double halo
     }
 
+    if (kickV > .01){ blit(DUST, cx, cy, Math.min(W, H) * (.5 + .5 * (1 - kickV)), kickV * .5);
+      g.globalAlpha = kickV * .35; g.strokeStyle = 'rgb(200,215,255)'; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(cx, cy, Math.min(W, H) * (.12 + .3 * (1 - kickV)), 0, 6.283); g.stroke(); }
     drawString(t);
 
     // touch fields: the touched neuron opens into a 12-slice clock, each slice the colour of its bend
@@ -625,6 +661,7 @@ const Scene = (() => {
 
   return {
     canvas: cv, fire, nudge, step, hit, beadAt,
+    kick: () => { kickV = 1; }, hat: () => { hatV = 1; },
     soma: deg => ({ x: neurons[deg].sx, y: neurons[deg].sy }),
     hold: (deg, d) => { neurons[deg].held = Math.max(0, neurons[deg].held + d); },
     paint: (deg, rgb, quality) => { const n = neurons[deg]; n.rgb = rgb; n.rgbs = rgb.join(','); n.glow = glow(rgb); n.quality = quality; },
@@ -637,8 +674,9 @@ const Scene = (() => {
 /* ===================== APP ===================== */
 const state = { key: 7, mode: 'major', oct: 0, inv: 0, keyMod: null };
 const PULSES = ['hold','strum','rise','fall','wave','scatter'];
-const TEMPOS = [72, 90, 108, 120, 140, 168];
-const arp = { mode: 0, tempo: 2, next: 0, step: 0 };
+const arp = { mode: 0, bpm: 108, next: 0, step: 0 };
+const BPM_MIN = 60, BPM_MAX = 180;
+const drum = { next: 0, beat: 0, origin: 0, src: null };
 const held = new Map(); // id -> { deg, px, py, bead, beads, key, chord, pitches, bass, voices:Map }
 const arpOn = () => arp.mode >= 2;
 
@@ -658,7 +696,10 @@ Scene.sounding(() => {
 
 function start(id, deg, px, py, key, bead = null){
   release(id, true);
-  if (!held.size){ arp.step = 0; arp.next = 0; }
+  if (!held.size){                       // first sound: start the pulse grid (on the string's grid when it plays)
+    const sd = 60 / arp.bpm / 4, o = prog.playing ? prog.t0 : Synth.now + .03;
+    arp.step = 0; drum.origin = o; arp.next = o + Math.max(0, Math.ceil((Synth.now + .01 - o) / sd)) * sd;
+  }
   const h = { deg, px, py, bead, key, beads: beadsFor(deg), voices: new Map() };
   h.chord = chordOf(h);
   const v = voiceOf(h.chord);
@@ -678,20 +719,20 @@ function retune(h){
   for (const n of want) if (!h.voices.has(n)) h.voices.set(n, Synth.note(n, .7));
 }
 /* ===================== PROGRESSION STRING ===================== */
-const prog = { steps: [], weaving: false, playing: false, t0: 0, idx: -1, drag: null };
+const prog = { steps: [], weaving: false, playing: false, t0: 0, idx: -1, drag: null, edit: null };
 const totalBars = () => prog.steps.reduce((a, s) => a + s.bars, 0);
-const barDur = () => 240 / TEMPOS[arp.tempo];
+const barDur = () => 240 / arp.bpm;
 function stepRgb(s){ const c = Harmony.chord(state.key, state.mode, s.deg);
   return s.bead == null ? rgbOfPc(c.rootPc, c.quality) : beadsFor(s.deg)[s.bead]; }
-function save(){ try { localStorage.setItem('synapse', JSON.stringify({ steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, tempo: arp.tempo, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
+function save(){ try { localStorage.setItem('synapse', JSON.stringify({ steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, bpm: arp.bpm, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
 function load(){ try { const d = JSON.parse(localStorage.getItem('synapse') || 'null'); if (!d) return;
   prog.steps = d.steps || []; state.key = d.key ?? state.key; state.mode = d.mode || state.mode;
-  arp.tempo = d.tempo ?? arp.tempo; arp.mode = d.pulse ?? arp.mode; Synth.voice = d.voice ?? 0; } catch (_) {} }
+  arp.bpm = d.bpm ?? arp.bpm; arp.mode = d.pulse ?? arp.mode; Synth.voice = d.voice ?? 0; } catch (_) {} }
 function progPos(){ const tot = totalBars(); if (!tot) return 0; return ((Synth.now - prog.t0) / barDur()) % tot; }
 
 Scene.prog(() => {
   const steps = prog.steps.map(s => ({ ...s, rgb: stepRgb(s) }));
-  return { steps, weaving: prog.weaving, playing: prog.playing && steps.length > 0, idx: Math.max(0, prog.idx), pos: progPos(), drag: prog.drag };
+  return { steps, weaving: prog.weaving || prog.edit != null, playing: prog.playing && steps.length > 0, idx: Math.max(0, prog.idx), pos: progPos(), drag: prog.drag, edit: prog.edit };
 });
 
 setInterval(() => {
@@ -705,6 +746,15 @@ setInterval(() => {
   }
 }, 20);
 
+function enterEdit(i){
+  prog.edit = i; if (prog.drag) prog.drag.editing = true;
+  const st = prog.steps[i], sm = Scene.soma(st.deg);          // let you hear what it is now
+  start('audition', st.deg, sm.x, sm.y, true, st.bead); held.get('audition').seq = true;
+  setTimeout(() => release('audition'), 450);
+  Scene.fire(st.deg); paintWeave();
+}
+function exitEdit(){ prog.edit = null; paintWeave(); }
+
 function setPlaying(on){
   prog.playing = on && prog.steps.length > 0;
   if (prog.playing){ prog.t0 = Synth.now + .05; prog.idx = -1; }
@@ -716,7 +766,11 @@ function release(id, silent){
   const h = held.get(id); if (!h) return;
   h.bass.stop(); h.voices.forEach(v => v.stop());
   held.delete(id); Scene.hold(h.deg, -1);
-  if (!silent && prog.weaving && !h.seq && totalBars() + 2 <= 32){ prog.steps.push({ deg: h.deg, bead: h.bead, bars: 2 }); save(); paintWeave(); }
+  if (silent || h.seq) return;
+  if (prog.edit != null && prog.steps[prog.edit]){            // trying things on a held knot: the last try stays
+    Object.assign(prog.steps[prog.edit], { deg: h.deg, bead: h.bead }); prog.idx = -1; save(); return;
+  }
+  if (prog.weaving && totalBars() + 2 <= 32){ prog.steps.push({ deg: h.deg, bead: h.bead, bars: 2 }); save(); paintWeave(); }
 }
 
 /* rhythm engine: look-ahead scheduler on the audio clock */
@@ -731,7 +785,7 @@ function pattern(n){
 }
 setInterval(() => {
   if (!Synth.ready || !arpOn() || !held.size) return;
-  const now = Synth.now, dur = 60 / TEMPOS[arp.tempo] / 4;
+  const now = Synth.now, dur = 60 / arp.bpm / 4;
   if (arp.next < now) arp.next = now + .03;
   while (arp.next < now + .12){
     const owner = new Map();
@@ -753,11 +807,12 @@ setInterval(() => {
 const cv = Scene.canvas;
 cv.addEventListener('pointerdown', e => {
   if (!Synth.ready) return;
-  if (prog.weaving){
+  if (prog.steps.length){
     const k = Scene.knotAt(e.clientX, e.clientY);
     if (k){
       e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-      prog.drag = { id: e.pointerId, i: k.i, x0: e.clientX, y0: e.clientY, tx: k.tx, ty: k.ty, bars0: prog.steps[k.i].bars, untie: false, x: e.clientX, y: e.clientY };
+      const dr = prog.drag = { id: e.pointerId, i: k.i, x0: e.clientX, y0: e.clientY, tx: k.tx, ty: k.ty, bars0: prog.steps[k.i].bars, untie: false, moved: false, x: e.clientX, y: e.clientY };
+      dr.timer = setTimeout(() => { if (prog.drag === dr && !dr.moved) enterEdit(dr.i); }, 380);
       return;
     }
   }
@@ -770,6 +825,7 @@ cv.addEventListener('pointermove', e => {
   const dr = prog.drag;
   if (dr && dr.id === e.pointerId){
     const dx = e.clientX - dr.x0, dy = e.clientY - dr.y0;
+    if (!dr.moved){ if (Math.hypot(dx, dy) < 8 || dr.editing) return; dr.moved = true; clearTimeout(dr.timer); }
     const along = dx * dr.tx + dy * dr.ty, across = Math.abs(dx * -dr.ty + dy * dr.tx);
     dr.x = e.clientX; dr.y = e.clientY; dr.untie = across > 80;
     const bars = Math.max(1, Math.min(8, dr.bars0 + Math.round(along / 22)));
@@ -787,7 +843,9 @@ cv.addEventListener('pointermove', e => {
 ['pointerup','pointercancel'].forEach(t => addEventListener(t, e => {
   const dr = prog.drag;
   if (dr && dr.id === e.pointerId){
-    if (dr.untie){ prog.steps.splice(dr.i, 1); if (!prog.steps.length) setPlaying(false); }
+    clearTimeout(dr.timer);
+    if (!dr.moved && !dr.editing && prog.edit === dr.i) exitEdit();          // tap the knot being edited: done
+    if (dr.untie){ prog.steps.splice(dr.i, 1); if (prog.edit != null) exitEdit(); if (!prog.steps.length) setPlaying(false); }
     prog.drag = null; prog.idx = -1; save(); paintWeave(); return;
   }
   release(e.pointerId);
@@ -798,7 +856,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 /* keyboard: A–J wake neurons, hold 1–8 to blend everything */
 const LETTERS = 'asdfghj', BEND_KEYS = '1234567890-=', sheet = $('sheet');
 addEventListener('keydown', e => {
-  if (e.key === 'Escape'){ confirmEl.classList.remove('open'); return closeSheet(); }
+  if (e.key === 'Escape'){ if (prog.edit != null) exitEdit(); confirmEl.classList.remove('open'); return closeSheet(); }
   if (e.key === ' ' && Synth.ready){ e.preventDefault(); setPlaying(!prog.playing); return; }
   if (e.repeat || !Synth.ready || sheet.classList.contains('open') || confirmEl.classList.contains('open')) return;
   const d = LETTERS.indexOf(e.key.toLowerCase());
@@ -845,16 +903,60 @@ function paintAll(){
   }).join('');
   $('gVoice').innerHTML = VOICE_GLYPHS[Synth.voice];
   $('gPulse').innerHTML = PULSE_GLYPHS[PULSES[arp.mode]]();
-  $('vTempo').textContent = TEMPOS[arp.tempo];
-  $('gTempo').style.setProperty('--beat', (60 / TEMPOS[arp.tempo]) + 's');
-  $('gTempo').style.opacity = arpOn() ? '' : '.35';
+  paintBeam();
 }
 
 $('bHeight').onclick = () => { state.oct = state.oct >= 2 ? -2 : state.oct + 1; paintAll(); };
 $('bSpread').onclick = () => { state.inv = (state.inv + 1) % 3; paintAll(); };
 $('bVoice').onclick  = () => { Synth.voice = (Synth.voice + 1) % Synth.COUNT; paintAll(); save(); };
 $('bPulse').onclick  = () => { [...held.keys()].forEach(release); prog.idx = -1; arp.mode = (arp.mode + 1) % PULSES.length; paintAll(); save(); };
-$('bTempo').onclick  = () => { const p = prog.playing ? progPos() : 0; arp.tempo = (arp.tempo + 1) % TEMPOS.length; if (prog.playing) prog.t0 = Synth.now - p * barDur(); paintAll(); save(); };
+/* tempo beam: stretch the light to speed up, shrink it to slow down */
+function paintBeam(){
+  const f = (arp.bpm - BPM_MIN) / (BPM_MAX - BPM_MIN);
+  $('beam').style.width = (10 + f * 90) + '%';
+  $('beam').style.setProperty('--beat', (60 / arp.bpm) + 's');
+}
+function setBpm(v){
+  v = Math.round(Math.max(BPM_MIN, Math.min(BPM_MAX, v)));
+  if (v === arp.bpm) return;
+  const p = prog.playing ? progPos() : 0;
+  arp.bpm = v;
+  if (prog.playing) prog.t0 = Synth.now - p * barDur();
+  drum.next = 0;                        // re-lock the drums to the new pulse
+  paintBeam();
+}
+const beamBox = $('beamBox');
+let beamDrag = null;
+beamBox.addEventListener('pointerdown', e => {
+  e.preventDefault(); beamBox.setPointerCapture(e.pointerId);
+  beamDrag = { x0: e.clientX, b0: arp.bpm };
+});
+beamBox.addEventListener('pointermove', e => {
+  if (!beamDrag) return;
+  const track = beamBox.querySelector('.beamTrack').getBoundingClientRect().width * .9;
+  setBpm(beamDrag.b0 + (e.clientX - beamDrag.x0) / track * (BPM_MAX - BPM_MIN));
+});
+['pointerup','pointercancel'].forEach(t => beamBox.addEventListener(t, () => { if (beamDrag){ beamDrag = null; save(); } }));
+beamBox.addEventListener('wheel', e => { e.preventDefault(); setBpm(arp.bpm - Math.sign(e.deltaY || -e.deltaX)); save(); }, { passive: false });
+
+/* drums: kick on 1, hi-hat on 3, locked to whatever is playing (the string, or a held pulse) */
+setInterval(() => {
+  if (!Synth.ready) return;
+  const src = prog.playing ? 'string' : (arpOn() && [...held.values()].some(h => !h.seq) ? 'live' : null);
+  if (!src){ drum.src = null; return; }
+  const origin = src === 'string' ? prog.t0 : drum.origin, bd = 60 / arp.bpm, now = Synth.now;
+  if (src !== drum.src || !drum.next || drum.next < now - .05){
+    drum.src = src;
+    drum.beat = Math.max(0, Math.ceil((now - origin) / bd - 1e-6));
+    drum.next = origin + drum.beat * bd;
+  }
+  while (drum.next < now + .12){
+    const at = drum.next, pos = drum.beat % 4, wait = Math.max(0, (at - now) * 1000);
+    if (pos === 0){ Synth.kick(at); setTimeout(Scene.kick, wait); }
+    if (pos === 2){ Synth.hat(at);  setTimeout(Scene.hat, wait); }
+    drum.beat++; drum.next += bd;
+  }
+}, 25);
 
 /* colour sheet: 12 lights around the wheel */
 const ring = $('keyRing'), FIFTHS = [0,7,2,9,4,11,6,1,8,3,10,5];
@@ -885,9 +987,11 @@ function paintWeave(){
   $('gPlay').innerHTML = prog.playing ? '<rect x="7" y="7" width="10" height="10" rx="2" class="lit"/>' : '<path d="M8 5.5v13l11-6.5z" class="lit"/>';
   $('bPlay').style.opacity = prog.steps.length ? '' : '.35';
   const hint = $('hint');
-  hint.textContent = prog.weaving ? 'touch lights to tie knots · drag a knot along to hold it longer · pull it away to untie'
-                                  : 'touch a light · around it, colour bends';
-  hint.classList.toggle('weave', prog.weaving);
+  hint.textContent = prog.edit != null ? 'reshaping a knot · try lights and bends, the last one stays · tap the knot or esc when done'
+                  : prog.weaving ? 'touch lights to tie knots · drag a knot along to hold it longer · pull it away to untie · hold a knot to reshape it'
+                  : prog.steps.length ? 'touch a light · around it, colour bends · hold a knot to reshape it'
+                  : 'touch a light · around it, colour bends';
+  hint.classList.toggle('weave', prog.weaving || prog.edit != null);
 }
 $('bWeave').onclick = () => { prog.weaving = !prog.weaving; paintWeave(); };
 $('bPlay').onclick  = () => { if (Synth.ready) setPlaying(!prog.playing); };
