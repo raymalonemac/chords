@@ -187,6 +187,10 @@ body.weaving #bClear{display:flex}
 #toast.bad{color:#ffb3bd;text-shadow:0 0 12px rgba(255,110,130,.9)}
 /* beat grid */
 .beatCv{display:block;touch-action:none}
+.beatRoom{display:flex;align-items:center;gap:30px}
+.drumMix{gap:34px}
+.drumMix .track{height:min(30vh,230px)}
+.drumMix .cell{--s:58px}
 .beatWrap{display:flex;flex-direction:column;align-items:center;gap:38px}
 .beatGrid{display:grid;grid-template-columns:70px repeat(16,34px);gap:16px 9px;align-items:center;touch-action:none}
 .beatGrid .cell{--s:52px;justify-self:start}
@@ -617,8 +621,11 @@ const Synth = (() => {
     }};
   }
   const blip = (midi, vel, when, dur) => note(midi, vel, when).stop(when + dur);
+  const drumLv = { kick: .8, snare: .8, hat: .8 };
+  const lv = k => drumLv[k] * 1.25;
   function kick(t, acc = 1){
-    midiHit(36, acc, t);
+    acc *= lv('kick'); if (acc <= .001) return;
+    midiHit(36, Math.min(1, acc), t);
     if (!Midi.inside && Midi.out) return;
     const o = ctx.createOscillator(), a = ctx.createGain();
     o.frequency.setValueAtTime(155, t); o.frequency.exponentialRampToValueAtTime(42, t + .13);
@@ -630,7 +637,8 @@ const Synth = (() => {
     c.connect(cf); cf.connect(ca); ca.connect(dry); c.start(t); c.stop(t + .02);
   }
   function snare(t, v = 1){
-    midiHit(38, v, t);
+    v *= lv('snare'); if (v <= .001) return;
+    midiHit(38, Math.min(1, v), t);
     if (!Midi.inside && Midi.out) return;
     const n = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), a = ctx.createGain();
     n.buffer = noise; bp.type = 'bandpass'; bp.frequency.value = 1900; bp.Q.value = .7;
@@ -642,14 +650,15 @@ const Synth = (() => {
     o.connect(oa); oa.connect(dry); o.start(t); o.stop(t + .13);
   }
   function hat(t){
-    midiHit(42, .95, t);
+    const hv = lv('hat'); if (hv <= .001) return;
+    midiHit(42, Math.min(1, .95 * hv), t);
     if (!Midi.inside && Midi.out) return;
     const n = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), bp = ctx.createBiquadFilter(), a = ctx.createGain();
     n.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 7000; bp.type = 'bandpass'; bp.frequency.value = 10000; bp.Q.value = .8;
-    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.64, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.64 * hv, t + .002); a.gain.exponentialRampToValueAtTime(.001, t + .07);
     n.connect(hp); hp.connect(bp); bp.connect(a); a.connect(dry); n.start(t); n.stop(t + .09);
   }
-  return { init, note, blip, kick, snare, hat, setFilter, filt, mix, setMix, syncTempo, COUNT,
+  return { init, note, blip, kick, snare, hat, drumLv, setFilter, filt, mix, setMix, syncTempo, COUNT,
     get now(){ return ctx ? ctx.currentTime : 0; },
     get ready(){ return !!ctx; },
     get voice(){ return current; }, set voice(i){ current = i; } };
@@ -1146,11 +1155,11 @@ const totalBars = () => prog.steps.reduce((a, s) => a + s.bars, 0);
 const barDur = () => 240 / arp.bpm;
 function stepRgb(s){ const c = Harmony.chord(state.key, state.mode, s.deg);
   return s.bead == null ? rgbOfPc(c.rootPc, c.quality) : beadsFor(s.deg)[s.bead]; }
-function save(){ try { localStorage.setItem('synapse', JSON.stringify({ rot: prog.rot, steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, bpm: arp.bpm, filter: Synth.filt, mix: Synth.mix, beat: { grid: beat.grid, swing: beat.swing }, oct: state.oct, inv: state.inv, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
+function save(){ try { localStorage.setItem('synapse', JSON.stringify({ rot: prog.rot, steps: prog.steps.map(({ deg, bead, bars }) => ({ deg, bead, bars })), key: state.key, mode: state.mode, bpm: arp.bpm, filter: Synth.filt, mix: Synth.mix, beat: { grid: beat.grid, swing: beat.swing, lv: Synth.drumLv }, oct: state.oct, inv: state.inv, pulse: arp.mode, voice: Synth.voice })); } catch (_) {} }
 function load(){ try { const d = JSON.parse(localStorage.getItem('synapse') || 'null'); if (!d) return;
   prog.steps = d.steps || []; prog.rot = d.rot || 0; state.key = d.key ?? state.key; state.mode = d.mode || state.mode;
   arp.bpm = d.bpm ?? arp.bpm; if (d.filter) Synth.setFilter(d.filter.x, d.filter.y); arp.mode = d.pulse ?? arp.mode; Synth.voice = d.voice ?? 0;
-  if (d.mix) Object.assign(Synth.mix, d.mix); if (d.beat){ beat.grid = d.beat.grid; beat.swing = d.beat.swing || 0; } state.oct = d.oct ?? 0; state.inv = d.inv ?? 0; } catch (_) {} }
+  if (d.mix) Object.assign(Synth.mix, d.mix); if (d.beat){ beat.grid = d.beat.grid; beat.swing = d.beat.swing || 0; if (d.beat.lv) Object.assign(Synth.drumLv, d.beat.lv); } state.oct = d.oct ?? 0; state.inv = d.inv ?? 0; } catch (_) {} }
 function progPos(){ const tot = totalBars(); if (!tot) return 0; return ((Synth.now - prog.t0) / barDur()) % tot; }
 
 Scene.prog(() => {
@@ -1782,7 +1791,29 @@ const CHAMBERS = {
    A light arm sweeps the steps; swing pushes every second step along its orbit. */
 CHAMBERS.beat = function(){
   chIn.append(word('beat'));
-  const cv = document.createElement('canvas'); cv.className = 'beatCv'; chIn.append(cv);
+  const room = el('beatRoom'); chIn.append(room);
+  const cv = document.createElement('canvas'); cv.className = 'beatCv'; room.append(cv);
+  // drum mixer: three short pillars of light, in the orbit colours
+  const dmix = el('mixer drumMix');
+  [['kick', '255,214,160', '<circle cx="12" cy="12" r="6.5" class="lit blip" style="--d:1s"/>'],
+   ['snare', '255,140,190', '<circle cx="12" cy="12" r="2.4" class="lit"/><g class="sparkRays" style="animation-duration:1s">' + [...Array(7)].map((_, k) => { const a = k / 7 * 6.283; return `<path class="ln" d="M${12 + Math.cos(a) * 5} ${12 + Math.sin(a) * 5}L${12 + Math.cos(a) * 9} ${12 + Math.sin(a) * 9}"/>`; }).join('') + '</g>'],
+   ['hat', '120,235,220', '<circle cx="12" cy="12" r="1.6" class="lit blip" style="--d:.5s"/><circle cx="17" cy="8" r=".9" class="lit blip" style="--d:.5s;animation-delay:.25s"/>']
+  ].forEach(([k, c, art]) => {
+    const p = el('pillar'); p.style.setProperty('--c', c);
+    const track = el('track', '<div class="fill"></div><i class="cap"></i>');
+    const fill = track.querySelector('.fill'), cap = track.querySelector('.cap');
+    const paint = () => { const v = Synth.drumLv[k], h = track.clientHeight - 12; fill.style.height = (v * h) + 'px'; cap.style.top = (h + 6 - v * h) + 'px'; p.style.opacity = v < .02 ? .45 : 1; };
+    drag(track, e => { const r = track.getBoundingClientRect(); Synth.drumLv[k] = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - 6) / (r.height - 12))); paint(); });
+    let before = Synth.drumLv[k] || .8;
+    const glyph = cell(svg(art), false, () => {
+      if (Synth.drumLv[k] > .02){ before = Synth.drumLv[k]; Synth.drumLv[k] = 0; } else Synth.drumLv[k] = before;
+      paint(); save(); if (Synth.drumLv[k] > .02 && Synth.ready && !beat.solo && !prog.playing) Synth[k](Synth.now + .01);
+    });
+    glyph.insertAdjacentHTML('beforeend', `<span class="tip">${k}</span>`);
+    p.append(track, glyph); dmix.append(p);
+    requestAnimationFrame(paint);
+  });
+  room.append(dmix);
   const g = cv.getContext('2d'), TAU = Math.PI * 2, SQ = .5;
   const ROWS = [
     { fr: .38, c: [255, 214, 160], s: 9,   name: 'kick'  },
@@ -1795,7 +1826,7 @@ CHAMBERS.beat = function(){
   let core = 0, lastNow = -1, stepAt = 0;
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
   function size(){
-    const w = Math.min(innerWidth * .86, 1040), h = Math.min(innerHeight * .74, 660), d = Math.min(2, devicePixelRatio || 1);
+    const w = Math.min(innerWidth * .68, 900), h = Math.min(innerHeight * .74, 640), d = Math.min(2, devicePixelRatio || 1);
     cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv.style.width = w + 'px'; cv.style.height = h + 'px';
     g.setTransform(d, 0, 0, d, 0, 0); W = w; H = h; cx = w / 2; cy = h * .44; R = Math.min(w * .4, h * .4 / SQ);
   }
