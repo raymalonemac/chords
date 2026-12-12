@@ -565,9 +565,9 @@ const Scene = (() => {
   /* ---- the progression string: a loop around the ring; past 8 bars it spirals inward ---- */
   function strPoint(u, turns, t){
     const th = u * turns * Math.PI * 2;
-    const rf = turns > 1 ? 1.24 - .1 * u * turns : 1.22;
+    const rf = turns > 1 ? 1.27 - .2 * u : 1.22;                 // coils tighten inward but never reach the neurons
     return [Math.sin(th) * RX * rf, -Math.cos(th) * RY * rf,
-            .36 * Math.sin(th * 2 + .4) + (turns > 1 ? (u - .5) * .6 : 0) + .03 * Math.sin(t * .8 + th * 3)];
+            .36 * Math.sin(th * 2 + .4) + (turns > 1 ? (u - .5) * Math.min(1, (turns - 1) * .5) * .9 : 0) + .03 * Math.sin(t * .8 + th * 3)];
   }
   function drawString(t){
     knots.length = 0;
@@ -871,6 +871,7 @@ function retune(h){
 }
 /* ===================== PROGRESSION STRING ===================== */
 const prog = { steps: [], weaving: false, playing: false, t0: 0, idx: -1, drag: null, edit: null };
+const MAX_BARS = 64;
 const totalBars = () => prog.steps.reduce((a, s) => a + s.bars, 0);
 const barDur = () => 240 / arp.bpm;
 function stepRgb(s){ const c = Harmony.chord(state.key, state.mode, s.deg);
@@ -931,7 +932,7 @@ function release(id, silent){
   if (prog.edit != null && prog.steps[prog.edit]){            // trying things on a held knot: the last try stays
     Object.assign(prog.steps[prog.edit], { deg: h.deg, bead: h.bead }); prog.idx = -1; save(); return;
   }
-  if (prog.weaving && totalBars() + 2 <= 32){ prog.steps.push({ deg: h.deg, bead: h.bead, bars: 2 }); save(); paintWeave(); }
+  if (prog.weaving){ const room = MAX_BARS - totalBars(); if (room >= .25){ prog.steps.push({ deg: h.deg, bead: h.bead, bars: Math.min(2, room) }); save(); paintWeave(); } }
 }
 
 /* rhythm engine: look-ahead scheduler on the audio clock */
@@ -970,7 +971,8 @@ cv.addEventListener('pointerdown', e => {
   if (!Synth.ready) return;
   if (prog.steps.length){
     const k = Scene.knotAt(e.clientX, e.clientY);
-    if (k){
+    const nd = Scene.hit(e.clientX, e.clientY), sm = nd != null ? Scene.soma(nd) : null;
+    if (k && (!sm || Math.hypot(e.clientX - k.x, e.clientY - k.y) < Math.hypot(e.clientX - sm.x, e.clientY - sm.y))){
       e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
       const dr = prog.drag = { id: e.pointerId, i: k.i, x0: e.clientX, y0: e.clientY, tx: k.tx, ty: k.ty, bars0: prog.steps[k.i].bars, untie: false, moved: false, x: e.clientX, y: e.clientY };
       dr.timer = setTimeout(() => { if (prog.drag === dr && !dr.moved) enterEdit(dr.i); }, 380);
@@ -990,7 +992,7 @@ cv.addEventListener('pointermove', e => {
     const along = dx * dr.tx + dy * dr.ty, across = Math.abs(dx * -dr.ty + dy * dr.tx);
     dr.x = e.clientX; dr.y = e.clientY; dr.untie = across > 80;
     const bars = Math.max(.25, Math.min(8, Math.round((dr.bars0 + along / 44) * 4) / 4));   // moves in quarters of a bar
-    const room = 32 - (totalBars() - prog.steps[dr.i].bars);
+    const room = MAX_BARS - (totalBars() - prog.steps[dr.i].bars);
     prog.steps[dr.i].bars = Math.min(bars, room);
     return;
   }
